@@ -11,7 +11,7 @@
   if (!Array.isArray(sessions)) {
     const oldMessages = read(LEGACY_CHAT_KEY, []);
     const migratedMessages = Array.isArray(oldMessages) ? oldMessages : [];
-    sessions = [{ id: makeId(), title: migratedMessages.find(m => m.role === 'user')?.text?.slice(0, 42) || 'Previous chat', messages: migratedMessages, updatedAt: Date.now() }];
+    sessions = [{ id: makeId(), title: migratedMessages.length ? (migratedMessages.find(m => m.role === 'user')?.text?.slice(0, 42) || 'Previous chat') : 'New chat', messages: migratedMessages, updatedAt: Date.now() }];
     save(SESSIONS_KEY, sessions);
   }
   if (!sessions.length) sessions = [makeSession()];
@@ -66,7 +66,7 @@
     row.append(avatar, bubble); $('messages').append(row);
   }
   function renderWelcome() {
-    $('messages').innerHTML = '<section class="welcome" id="welcome"><div class="orb">✦</div><h1 id="chatTitle">Your AI, on your phone.</h1><p>Ask questions, get help with study, writing, ideas and everyday tasks.</p><div class="suggestions"><button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button><button class="suggestion" data-prompt="Help me make a daily study plan.">▤ Study planner</button><button class="suggestion" data-prompt="Write a polite message asking for help.">✎ Write a message</button><button class="suggestion" data-prompt="Give me 5 useful things I can do with an AI assistant.">⌘ Explore AI</button></div></section>';
+    $('messages').innerHTML = '<section class="welcome" id="welcome"><div class="orb">✦</div><h1>Your AI, on your phone.</h1><p>Ask questions, get help with study, writing, ideas and everyday tasks.</p><div class="suggestions"><button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button><button class="suggestion" data-prompt="Help me make a daily study plan.">▤ Study planner</button><button class="suggestion" data-prompt="Write a polite message asking for help.">✎ Write a message</button><button class="suggestion" data-prompt="Give me 5 useful things I can do with an AI assistant.">⌘ Explore AI</button></div></section>';
   }
   function renderChat() {
     const messages = $('messages');
