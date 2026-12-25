@@ -5,6 +5,8 @@ A standalone, phone-first PWA in `/mobile`. It can be hosted as a static GitHub 
 ## Features
 - Responsive Android-first chat UI
 - Gemini API connection (default model: `gemini-3.5-flash-lite`)
+- Multiple saved conversations with a chat-history drawer and per-chat delete
+- Bottom navigation for Chat, Chats and Settings
 - Local chat history and on-device settings
 - Browser speech-to-text when supported
 - PWA manifest and offline app shell
