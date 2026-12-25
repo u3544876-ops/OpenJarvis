@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="A lightweight, phone-first OpenJarvis AI assistant.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>Jarvis Mobile</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090d18;--panel:#111827;--panel2:#172235;--line:#26354b;--text:#eef4ff;--muted:#91a1b8;--cyan:#65e4ed;--blue:#6d8dff;--danger:#ff8c9a}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    body{overflow:hidden}button,input,textarea{font:inherit}button{cursor:pointer;touch-action:manipulation}
+    .app{height:100dvh;max-width:900px;margin:auto;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% -20%,#19304b 0,transparent 55%),var(--bg);padding-top:env(safe-area-inset-top)}
+    header{display:flex;align-items:center;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line);background:#0b1220dd;backdrop-filter:blur(16px)}
+    .logo{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#193c58,#17233d);border:1px solid #3b6682;color:var(--cyan);font-size:22px;box-shadow:0 0 24px #45d9e51c}
+    .brand{min-width:0;flex:1}.brand strong{display:block;font-size:17px;letter-spacing:.3px}.brand small{color:var(--muted);font-size:11px}
+    .status{font-size:11px;color:var(--cyan);display:flex;align-items:center;gap:6px}.dot{width:7px;height:7px;border-radius:50%;background:#56e6a5;box-shadow:0 0 9px #56e6a5}
+    .icon-btn{width:40px;height:40px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:18px}
+    #messages{flex:1;overflow:auto;padding:20px 14px 24px;scroll-behavior:smooth}
+    .welcome{max-width:560px;margin:9vh auto 24px;text-align:center;padding:0 10px}.orb{width:76px;height:76px;margin:0 auto 18px;border-radius:25px;display:grid;place-items:center;font-size:36px;color:var(--cyan);background:linear-gradient(145deg,#18334c,#111b32);border:1px solid #35516d;box-shadow:0 0 50px #35d7e31c}
+    .welcome h1{font-size:27px;margin:0 0 8px;letter-spacing:-.7px}.welcome p{color:var(--muted);margin:0 auto 22px;max-width:380px}
+    .suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;text-align:left}.suggestion{background:#121d2d;border:1px solid var(--line);border-radius:15px;padding:12px;color:#d9e7fa;font-size:13px}
+    .message{display:flex;margin:14px auto;max-width:720px;gap:9px;align-items:flex-start}.message.user{flex-direction:row-reverse}.avatar{flex:0 0 30px;height:30px;border-radius:10px;display:grid;place-items:center;background:#18263a;color:var(--cyan);font-size:13px}.user .avatar{background:#243a6a;color:#fff}
+    .bubble{max-width:calc(100% - 40px);padding:11px 14px;border:1px solid var(--line);border-radius:5px 16px 16px 16px;background:var(--panel);overflow-wrap:anywhere;white-space:pre-wrap}.user .bubble{background:#1b3156;border-color:#304d7d;border-radius:16px 5px 16px 16px}
+    .bubble p{margin:0 0 9px}.bubble p:last-child{margin-bottom:0}.bubble code{background:#0a1220;padding:2px 5px;border-radius:5px}.bubble pre{white-space:pre-wrap;overflow:auto;background:#080e18;padding:12px;border-radius:10px}
+    .typing{color:var(--muted);font-size:13px;padding:6px 4px}
+    .composer-wrap{padding:10px 12px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#0b1220ee;backdrop-filter:blur(16px)}
+    .composer{max-width:760px;margin:auto;display:flex;align-items:flex-end;gap:8px;padding:8px;border:1px solid #31435c;border-radius:20px;background:#121d2d;box-shadow:0 8px 30px #0003}
+    #prompt{flex:1;min-height:42px;max-height:140px;resize:none;border:0;outline:0;background:transparent;color:var(--text);padding:10px 7px}
+    .send{width:43px;height:43px;border:0;border-radius:14px;background:linear-gradient(135deg,#68e5e9,#6b8eff);color:#07111d;font-weight:800;font-size:18px}
+    .mic{width:40px;height:42px;border:1px solid var(--line);border-radius:13px;background:#172235;color:var(--cyan);font-size:17px}.mic.listening{background:#512534;color:#fff;border-color:#a34b61}
+    .hint{max-width:760px;margin:6px auto 0;padding:0 4px;color:#70819a;font-size:10px;display:flex;justify-content:space-between}
+    .bottom-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:520px;margin:12px auto 0;width:100%}.bottom-nav button{border:0;background:transparent;color:var(--muted);padding:7px 4px;font-size:11px;border-radius:10px}.bottom-nav button:active,.bottom-nav button:focus-visible{background:#1b2b42;color:var(--cyan);outline:none}
+    .history-sheet{width:min(100%,560px);max-height:88dvh;overflow:auto;background:#111b2b;border:1px solid var(--line);border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -20px 60px #0008}.history-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.history-head h2{margin:0;font-size:20px}.session-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #26354b}.session-open{flex:1;min-width:0;text-align:left;background:transparent;border:0;border-radius:10px;padding:9px;color:var(--text)}.session-open strong,.session-open small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.session-open strong{font-size:13px}.session-open small{font-size:10px;color:var(--muted);margin-top:3px}.session-row.active .session-open{background:#1b3156}.session-delete{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:#1a2536;color:#ff9aa6;font-size:20px}.empty-history{color:var(--muted);font-size:13px;text-align:center;padding:24px 8px}
+    .overlay{position:fixed;inset:0;z-index:5;display:none;align-items:flex-end;justify-content:center;background:#0009;padding-top:30px}.overlay.open{display:flex}.sheet{width:min(100%,560px);max-height:90dvh;overflow:auto;background:#111b2b;border:1px solid var(--line);border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -20px 60px #0008}
+    .sheet h2{margin:0 0 5px;font-size:20px}.sheet p{color:var(--muted);font-size:12px;margin:0 0 16px}.field{display:block;margin:14px 0}.field span{display:block;font-size:12px;color:#b8c8dd;margin-bottom:6px}.field input,.field textarea{width:100%;border:1px solid #34465f;border-radius:12px;background:#0b1422;color:var(--text);padding:12px;outline:none}.field input:focus,.field textarea:focus{border-color:var(--cyan)}
+    .actions{display:flex;gap:9px;margin-top:18px}.primary,.secondary{flex:1;border-radius:12px;padding:12px;border:1px solid var(--line);font-weight:650}.primary{background:linear-gradient(135deg,#68e5e9,#6b8eff);color:#081321;border:0}.secondary{background:#172235;color:var(--text)}
+    .notice{border:1px solid #67572e;background:#2c2617;color:#e8d8a8;border-radius:12px;padding:11px;font-size:11px;line-height:1.45;margin:12px 0}
+    .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#26364d;border:1px solid #526782;border-radius:12px;padding:10px 14px;font-size:12px;max-width:90vw;display:none;z-index:8}
+    @media(min-width:700px){.app{border-left:1px solid #1d2b40;border-right:1px solid #1d2b40}.composer-wrap{padding-left:22px;padding-right:22px}.welcome{margin-top:11vh}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">✦</div>
+    <div class="brand"><strong id="chatTitle">OpenJarvis</strong><small>PERSONAL AI · MOBILE EDITION</small></div>
+    <div class="status"><i class="dot"></i><span id="statusText">Ready</span></div>
+    <button class="icon-btn" id="historyBtn" aria-label="Chat history" title="Chat history">☷</button>
+    <button class="icon-btn" id="newChat" aria-label="New chat" title="New chat">＋</button>
+    <button class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings">⚙</button>
+  </header>
+  <main id="messages" aria-live="polite">
+    <section class="welcome" id="welcome">
+      <div class="orb">✦</div><h1 id="chatTitle">New chat</h1>
+      <p>Ask questions, get help with study, writing, ideas and everyday tasks.</p>
+      <div class="suggestions">
+        <button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button>
+        <button class="suggestion" data-prompt="Help me make a daily study plan.">▤ Study planner</button>
+        <button class="suggestion" data-prompt="Write a polite message asking for help.">✎ Write a message</button>
+        <button class="suggestion" data-prompt="Give me 5 useful things I can do with an AI assistant.">⌘ Explore AI</button>
+      </div>
+    </section>
+  </main>
+  <div class="composer-wrap">
+    <div class="composer">
+      <button class="mic" id="micBtn" title="Speak" aria-label="Speak">🎙</button>
+      <textarea id="prompt" rows="1" placeholder="Message Jarvis…" enterkeyhint="send"></textarea>
+      <button class="send" id="sendBtn" aria-label="Send">➤</button>
+    </div>
+    <div class="hint"><span>Gemini free tier · Usage limits apply</span><span id="modelLabel">gemini-3.5-flash-lite</span></div>
+    <nav class="bottom-nav" aria-label="Main navigation"><button type="button" id="chatNav">✦<br>Chat</button><button type="button" id="historyNav">☷<br>Chats</button><button type="button" id="settingsNav">⚙<br>Settings</button></nav>
+  </div>
+</div>
+<div class="overlay" id="historyOverlay" role="dialog" aria-modal="true" aria-labelledby="historyTitle"><section class="history-sheet"><div class="history-head"><h2 id="historyTitle">Your chats</h2><button class="icon-btn" id="closeHistory" aria-label="Close chat history">×</button></div><div id="sessionList"></div></section></div>
+<div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <section class="sheet">
+    <h2 id="settingsTitle">Jarvis settings</h2>
+    <p>Connect a free-tier Gemini API key. The key stays in this browser on this device.</p>
+    <label class="field"><span>Gemini API key</span><input id="apiKey" type="password" autocomplete="off" placeholder="Paste your API key"></label>
+    <label class="field"><span>Model</span><input id="model" value="gemini-3.5-flash-lite" spellcheck="false"></label>
+    <label class="field"><span>Assistant style</span><textarea id="systemPrompt" rows="3">You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.</textarea></label>
+    <div class="notice">Privacy: your API key and chat history are stored in this browser's local storage and are sent only to Google's Gemini API when you chat. Do not use this on a shared phone. Never paste your key into GitHub or share it with anyone.</div>
+    <div class="actions"><button class="secondary" id="clearKey">Remove key</button><button class="primary" id="saveSettings">Save settings</button></div>
+    <div class="actions"><button class="secondary" id="clearHistory">Clear chat history</button><button class="secondary" id="closeSettings">Close</button></div>
+    <p style="margin-top:14px"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:#75dce8">Get a Gemini API key ↗</a></p>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="./app.js" defer></script>
+</body>
+</html>

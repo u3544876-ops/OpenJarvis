@@ -187,3 +187,8 @@ OpenJarvis is part of [Intelligence Per Watt](https://www.intelligence-per-watt.
 ## License
 
 [Apache 2.0](LICENSE)
+
+
+## Android mobile app
+
+A standalone, phone-first Jarvis PWA is available in [`mobile/`](mobile/). To run it from GitHub Pages, enable **Settings → Pages → GitHub Actions** and open [Jarvis Mobile](https://u3544876-ops.github.io/OpenJarvis/). On Android, open the link in Chrome and choose **Install app** or **Add to Home screen**. See [`mobile/README.md`](mobile/README.md) for Gemini API setup and privacy notes.

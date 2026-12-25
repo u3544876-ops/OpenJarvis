@@ -1,0 +1,45 @@
+name: Check Jarvis Mobile
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-check.yml"
+  push:
+    branches: [mobile-pwa-ui]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check mobile/app.js
+          node --check mobile/sw.js
+          node -e "JSON.parse(require('node:fs').readFileSync('mobile/manifest.webmanifest', 'utf8'))"
+      - name: Check required PWA files
+        run: |
+          test -s mobile/index.html
+          test -s mobile/manifest.webmanifest
+          test -s mobile/sw.js
+          test -s mobile/icon.svg
+          grep -q 'app.js' mobile/index.html
+          grep -q 'manifest.webmanifest' mobile/index.html
+          grep -q 'id="historyNav"' mobile/index.html
+          grep -q 'id="settingsNav"' mobile/index.html
+          grep -q 'id="settingsOverlay"' mobile/index.html
+          grep -q 'id="sessionList"' mobile/index.html
+          grep -q 'openjarvis-mobile-sessions-v2' mobile/app.js
+          grep -q 'function renderSessionList' mobile/app.js
