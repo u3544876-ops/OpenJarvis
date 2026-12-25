@@ -1,21 +1,44 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const STORE_KEY = 'openjarvis-mobile-settings-v1';
-  const CHAT_KEY = 'openjarvis-mobile-chat-v1';
+  const LEGACY_CHAT_KEY = 'openjarvis-mobile-chat-v1';
+  const SESSIONS_KEY = 'openjarvis-mobile-sessions-v2';
+  const ACTIVE_KEY = 'openjarvis-mobile-active-v2';
   const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
   const DEFAULT_SYSTEM = 'You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.';
   let settings = read(STORE_KEY, { apiKey: '', model: DEFAULT_MODEL, systemPrompt: DEFAULT_SYSTEM });
-  let history = read(CHAT_KEY, []);
+  let sessions = read(SESSIONS_KEY, null);
+  if (!Array.isArray(sessions)) {
+    const oldMessages = read(LEGACY_CHAT_KEY, []);
+    sessions = [{ id: makeId(), title: oldMessages.find(m => m.role === 'user')?.text?.slice(0, 42) || 'Previous chat', messages: Array.isArray(oldMessages) ? oldMessages : [], updatedAt: Date.now() }];
+    save(SESSIONS_KEY, sessions);
+  }
+  if (!sessions.length) sessions = [makeSession()];
+  let activeSessionId = read(ACTIVE_KEY, sessions[0].id);
+  if (!sessions.some(s => s.id === activeSessionId)) activeSessionId = sessions[0].id;
   let busy = false;
   let recognition = null;
 
+  function makeId() {
+    return window.crypto?.randomUUID?.() || 'chat-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  }
+  function makeSession() {
+    return { id: makeId(), title: 'New chat', messages: [], updatedAt: Date.now() };
+  }
   function read(key, fallback) {
     try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
     catch { return fallback; }
   }
   function save(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch { toast('Storage is full. Clear some chat history.'); }
+    catch { toast('Storage is full. Clear some old chats.'); }
+  }
+  function persistSessions() {
+    save(SESSIONS_KEY, sessions);
+    save(ACTIVE_KEY, activeSessionId);
+  }
+  function activeSession() {
+    return sessions.find(s => s.id === activeSessionId) || sessions[0];
   }
   function toast(message) {
     const node = $('toast'); node.textContent = message; node.style.display = 'block';
@@ -35,25 +58,67 @@
     return safe;
   }
   function renderMessage(message) {
-    $('welcome')?.remove();
     const row = document.createElement('article');
     row.className = 'message ' + (message.role === 'user' ? 'user' : 'assistant');
     const avatar = document.createElement('div'); avatar.className = 'avatar'; avatar.textContent = message.role === 'user' ? 'You' : '✦';
     const bubble = document.createElement('div'); bubble.className = 'bubble'; bubble.innerHTML = basicMarkdown(message.text);
-    row.append(avatar, bubble); $('messages').append(row); scrollBottom();
+    row.append(avatar, bubble); $('messages').append(row);
   }
-  function renderHistory() {
-    $('messages').innerHTML = '';
-    if (!history.length) {
-      $('messages').innerHTML = '<section class="welcome" id="welcome"><div class="orb">✦</div><h1>Your AI, on your phone.</h1><p>Ask questions, get help with study, writing, ideas and everyday tasks.</p><div class="suggestions"><button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button><button class="suggestion" data-prompt="Help me make a daily study plan.">▤ Study planner</button><button class="suggestion" data-prompt="Write a polite message asking for help.">✎ Write a message</button><button class="suggestion" data-prompt="Give me 5 useful things I can do with an AI assistant.">⌘ Explore AI</button></div></section>';
-      return;
-    }
-    history.forEach(renderMessage);
+  function renderWelcome() {
+    $('messages').innerHTML = '<section class="welcome" id="welcome"><div class="orb">✦</div><h1>Your AI, on your phone.</h1><p>Ask questions, get help with study, writing, ideas and everyday tasks.</p><div class="suggestions"><button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button><button class="suggestion" data-prompt="Help me make a daily study plan.">▤ Study planner</button><button class="suggestion" data-prompt="Write a polite message asking for help.">✎ Write a message</button><button class="suggestion" data-prompt="Give me 5 useful things I can do with an AI assistant.">⌘ Explore AI</button></div></section>';
   }
-  function addMessage(role, text) {
-    const item = { role, text, at: Date.now() }; history.push(item);
-    if (history.length > 80) history = history.slice(-80);
-    save(CHAT_KEY, history); renderMessage(item);
+  function renderChat() {
+    const messages = $('messages');
+    messages.innerHTML = '';
+    const current = activeSession();
+    if (!current || !current.messages.length) renderWelcome();
+    else current.messages.forEach(renderMessage);
+    $('chatTitle').textContent = current?.title || 'New chat';
+    scrollBottom();
+  }
+  function addMessage(role, text, sessionId = activeSessionId) {
+    const session = sessions.find(s => s.id === sessionId);
+    if (!session) return;
+    const item = { role, text, at: Date.now() };
+    session.messages.push(item);
+    if (session.messages.length > 80) session.messages = session.messages.slice(-80);
+    if (role === 'user' && session.title === 'New chat') session.title = String(text).replace(/\s+/g, ' ').slice(0, 42) || 'New chat';
+    session.updatedAt = Date.now();
+    persistSessions();
+    if (sessionId === activeSessionId) { $('welcome')?.remove(); renderMessage(item); scrollBottom(); $('chatTitle').textContent = session.title; }
+    renderSessionList();
+  }
+  function renderSessionList() {
+    const list = $('sessionList');
+    if (!list) return;
+    const sorted = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+    list.innerHTML = sorted.map(session => {
+      const title = escapeHtml(session.title || 'New chat');
+      const count = session.messages.length;
+      return '<div class="session-row ' + (session.id === activeSessionId ? 'active' : '') + '">' +
+        '<button class="session-open" data-session-id="' + escapeHtml(session.id) + '"><strong>' + title + '</strong><small>' + count + ' messages</small></button>' +
+        '<button class="session-delete" data-delete-session="' + escapeHtml(session.id) + '" aria-label="Delete chat" title="Delete chat">×</button></div>';
+    }).join('') || '<p class="empty-history">Your saved chats will appear here.</p>';
+  }
+  function openHistory() { renderSessionList(); $('historyOverlay').classList.add('open'); }
+  function closeHistory() { $('historyOverlay').classList.remove('open'); }
+  function createChat() {
+    const session = makeSession();
+    sessions.push(session);
+    activeSessionId = session.id;
+    persistSessions(); closeHistory(); renderChat(); $('prompt').focus();
+  }
+  function switchChat(id) {
+    if (!sessions.some(s => s.id === id)) return;
+    activeSessionId = id; persistSessions(); closeHistory(); renderChat();
+  }
+  function deleteChat(id) {
+    const target = sessions.find(s => s.id === id);
+    if (!target || !confirm('Delete "' + (target.title || 'this chat') + '" from this device?')) return;
+    sessions = sessions.filter(s => s.id !== id);
+    if (!sessions.length) sessions.push(makeSession());
+    if (activeSessionId === id) activeSessionId = sessions[0].id;
+    persistSessions(); renderSessionList(); renderChat(); toast('Chat deleted from this device.');
   }
   function friendlyError(error, status) {
     const raw = String(error || '');
@@ -68,11 +133,14 @@
     const prompt = String(text || '').trim();
     if (!prompt || busy) return;
     if (!settings.apiKey) { openSettings(); toast('Add your Gemini API key first.'); return; }
-    addMessage('user', prompt); $('prompt').value = ''; resizeInput();
+    const sessionId = activeSessionId;
+    addMessage('user', prompt, sessionId); $('prompt').value = ''; resizeInput();
     busy = true; $('sendBtn').disabled = true; $('sendBtn').textContent = '…'; setStatus('Thinking…');
-    const typing = document.createElement('div'); typing.className = 'typing'; typing.textContent = 'Jarvis is thinking…'; $('messages').append(typing); scrollBottom();
+    const typing = document.createElement('div'); typing.className = 'typing'; typing.textContent = 'Jarvis is thinking…';
+    if (sessionId === activeSessionId) { $('messages').append(typing); scrollBottom(); }
     try {
-      const contents = history.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({
+      const session = sessions.find(s => s.id === sessionId);
+      const contents = (session?.messages || []).filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({
         role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }]
       }));
       const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(settings.model || DEFAULT_MODEL) + ':generateContent', {
@@ -88,11 +156,11 @@
       if (!response.ok) throw Object.assign(new Error(data?.error?.message || 'Gemini request failed'), { status: response.status });
       const answer = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
       if (!answer) throw new Error('The model returned an empty answer. Try again.');
-      typing.remove(); addMessage('assistant', answer);
+      addMessage('assistant', answer, sessionId);
     } catch (error) {
-      typing.remove(); addMessage('assistant', '⚠ ' + friendlyError(error.message, error.status));
+      addMessage('assistant', '⚠ ' + friendlyError(error.message, error.status), sessionId);
     } finally {
-      busy = false; $('sendBtn').disabled = false; $('sendBtn').textContent = '➤'; setStatus('Ready'); $('prompt').focus();
+      typing.remove(); busy = false; $('sendBtn').disabled = false; $('sendBtn').textContent = '➤'; setStatus('Ready'); $('prompt').focus();
     }
   }
   function openSettings() {
@@ -112,7 +180,7 @@
       let result = ''; for (let i = event.resultIndex; i < event.results.length; i++) result += event.results[i][0].transcript;
       $('prompt').value = result; resizeInput();
     };
-    $('micBtn').addEventListener('click', () => { try { recognition.start(); } catch { recognition.stop(); } });
+    $('micBtn').addEventListener('click', () => { try { recognition.start(); } catch { try { recognition.stop(); } catch {} } });
   }
   $('sendBtn').addEventListener('click', () => sendMessage($('prompt').value));
   $('prompt').addEventListener('input', resizeInput);
@@ -120,6 +188,7 @@
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage($('prompt').value); }
   });
   $('settingsBtn').addEventListener('click', openSettings);
+  $('settingsNav').addEventListener('click', openSettings);
   $('closeSettings').addEventListener('click', closeSettings);
   $('settingsOverlay').addEventListener('click', (event) => { if (event.target === $('settingsOverlay')) closeSettings(); });
   $('saveSettings').addEventListener('click', () => {
@@ -128,15 +197,25 @@
   });
   $('clearKey').addEventListener('click', () => { settings.apiKey = ''; save(STORE_KEY, settings); $('apiKey').value = ''; toast('API key removed from this browser.'); });
   $('clearHistory').addEventListener('click', () => {
-    if (!confirm('Delete all saved chat messages on this device?')) return;
-    history = []; save(CHAT_KEY, history); renderHistory(); toast('Chat history cleared.');
+    if (!confirm('Delete every saved chat from this device? This cannot be undone.')) return;
+    sessions = [makeSession()]; activeSessionId = sessions[0].id; persistSessions(); renderChat(); renderSessionList(); toast('All chat history cleared.');
   });
-  $('newChat').addEventListener('click', () => { history = []; save(CHAT_KEY, history); renderHistory(); $('prompt').focus(); });
+  $('newChat').addEventListener('click', createChat);
+  $('historyBtn').addEventListener('click', openHistory);
+  $('historyNav').addEventListener('click', openHistory);
+  $('closeHistory').addEventListener('click', closeHistory);
+  $('historyOverlay').addEventListener('click', (event) => { if (event.target === $('historyOverlay')) closeHistory(); });
+  $('sessionList').addEventListener('click', (event) => {
+    const remove = event.target.closest('[data-delete-session]');
+    if (remove) { event.stopPropagation(); deleteChat(remove.dataset.deleteSession); return; }
+    const open = event.target.closest('[data-session-id]');
+    if (open) switchChat(open.dataset.sessionId);
+  });
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-prompt]');
     if (button) { $('prompt').value = button.dataset.prompt; sendMessage(button.dataset.prompt); }
   });
   $('modelLabel').textContent = settings.model || DEFAULT_MODEL;
-  renderHistory(); setupVoice();
+  renderChat(); renderSessionList(); setupVoice();
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 })();
