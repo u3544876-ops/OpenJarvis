@@ -65,7 +65,7 @@
     row.append(avatar, bubble); $('messages').append(row);
   }
   function renderWelcome() {
-    $('messages').innerHTML = '<section class="welcome" id="welcome"><div class="orb">✦</div><h1>Your AI, on your phone.</h1><p>Ask questions, get help with study, writing, ideas and everyday tasks.</p><div class="suggestions"><button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button><button class="suggestion" data-prompt="Help me make a daily study plan.">▤ Study planner</button><button class="suggestion" data-prompt="Write a polite message asking for help.">✎ Write a message</button><button class="suggestion" data-prompt="Give me 5 useful things I can do with an AI assistant.">⌘ Explore AI</button></div></section>';
+    $('messages').innerHTML = '<section class="welcome" id="welcome"><div class="orb">✦</div><h1 id="chatTitle">Your AI, on your phone.</h1><p>Ask questions, get help with study, writing, ideas and everyday tasks.</p><div class="suggestions"><button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button><button class="suggestion" data-prompt="Help me make a daily study plan.">▤ Study planner</button><button class="suggestion" data-prompt="Write a polite message asking for help.">✎ Write a message</button><button class="suggestion" data-prompt="Give me 5 useful things I can do with an AI assistant.">⌘ Explore AI</button></div></section>';
   }
   function renderChat() {
     const messages = $('messages');
@@ -201,7 +201,7 @@
     sessions = [makeSession()]; activeSessionId = sessions[0].id; persistSessions(); renderChat(); renderSessionList(); toast('All chat history cleared.');
   });
   $('newChat').addEventListener('click', createChat);
-  $('historyBtn').addEventListener('click', openHistory);
+  $('chatNav').addEventListener('click', () => { closeHistory(); closeSettings(); $('prompt').focus(); });\n  $('historyBtn').addEventListener('click', openHistory);
   $('historyNav').addEventListener('click', openHistory);
   $('closeHistory').addEventListener('click', closeHistory);
   $('historyOverlay').addEventListener('click', (event) => { if (event.target === $('historyOverlay')) closeHistory(); });
