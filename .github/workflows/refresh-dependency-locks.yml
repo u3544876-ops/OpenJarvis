@@ -2,6 +2,12 @@ name: Refresh vulnerable dependency locks
 
 on:
   workflow_dispatch:
+  push:
+    branches: [mobile-pwa-ui]
+    paths:
+      - '.github/workflows/refresh-dependency-locks.yml'
+      - 'pyproject.toml'
+      - '.github/security/advisory-exceptions.json'
 
 permissions:
   contents: write
