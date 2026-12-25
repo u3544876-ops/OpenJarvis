@@ -33,3 +33,6 @@ jobs:
           test -s mobile/icon.svg
           grep -q 'app.js' mobile/index.html
           grep -q 'manifest.webmanifest' mobile/index.html
+          grep -q 'id="historyNav"' mobile/index.html
+          grep -q 'id="settingsNav"' mobile/index.html
+          grep -q 'openjarvis-mobile-sessions-v2' mobile/app.js
