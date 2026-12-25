@@ -201,7 +201,8 @@
     sessions = [makeSession()]; activeSessionId = sessions[0].id; persistSessions(); renderChat(); renderSessionList(); toast('All chat history cleared.');
   });
   $('newChat').addEventListener('click', createChat);
-  $('chatNav').addEventListener('click', () => { closeHistory(); closeSettings(); $('prompt').focus(); });\n  $('historyBtn').addEventListener('click', openHistory);
+  $('chatNav').addEventListener('click', () => { closeHistory(); closeSettings(); $('prompt').focus(); });
+  $('historyBtn').addEventListener('click', openHistory);
   $('historyNav').addEventListener('click', openHistory);
   $('closeHistory').addEventListener('click', closeHistory);
   $('historyOverlay').addEventListener('click', (event) => { if (event.target === $('historyOverlay')) closeHistory(); });
