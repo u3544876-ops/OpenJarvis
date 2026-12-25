@@ -42,4 +42,4 @@ jobs:
           grep -q 'id="settingsOverlay"' mobile/index.html
           grep -q 'id="sessionList"' mobile/index.html
           grep -q 'openjarvis-mobile-sessions-v2' mobile/app.js
-          grep -q 'function renderSessions' mobile/app.js
+          grep -q 'function renderSessionList' mobile/app.js
