@@ -10,7 +10,8 @@
   let sessions = read(SESSIONS_KEY, null);
   if (!Array.isArray(sessions)) {
     const oldMessages = read(LEGACY_CHAT_KEY, []);
-    sessions = [{ id: makeId(), title: oldMessages.find(m => m.role === 'user')?.text?.slice(0, 42) || 'Previous chat', messages: Array.isArray(oldMessages) ? oldMessages : [], updatedAt: Date.now() }];
+    const migratedMessages = Array.isArray(oldMessages) ? oldMessages : [];
+    sessions = [{ id: makeId(), title: migratedMessages.find(m => m.role === 'user')?.text?.slice(0, 42) || 'Previous chat', messages: migratedMessages, updatedAt: Date.now() }];
     save(SESSIONS_KEY, sessions);
   }
   if (!sessions.length) sessions = [makeSession()];
