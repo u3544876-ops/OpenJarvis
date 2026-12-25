@@ -39,4 +39,7 @@ jobs:
           grep -q 'manifest.webmanifest' mobile/index.html
           grep -q 'id="historyNav"' mobile/index.html
           grep -q 'id="settingsNav"' mobile/index.html
+          grep -q 'id="settingsOverlay"' mobile/index.html
+          grep -q 'id="sessionList"' mobile/index.html
           grep -q 'openjarvis-mobile-sessions-v2' mobile/app.js
+          grep -q 'function renderSessions' mobile/app.js
