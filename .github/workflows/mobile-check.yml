@@ -24,7 +24,10 @@ jobs:
         with:
           node-version: 22
       - name: Check JavaScript syntax
-        run: node --check mobile/app.js
+        run: |
+          node --check mobile/app.js
+          node --check mobile/sw.js
+          node -e "JSON.parse(require('node:fs').readFileSync('mobile/manifest.webmanifest', 'utf8'))"
       - name: Check required PWA files
         run: |
           test -s mobile/index.html
