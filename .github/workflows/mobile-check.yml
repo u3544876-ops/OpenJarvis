@@ -1,6 +1,7 @@
 name: Check Jarvis Mobile
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
