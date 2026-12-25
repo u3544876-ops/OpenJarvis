@@ -46,6 +46,7 @@
     <div class="logo">✦</div>
     <div class="brand"><strong>OpenJarvis</strong><small>PERSONAL AI · MOBILE EDITION</small></div>
     <div class="status"><i class="dot"></i><span id="statusText">Ready</span></div>
+    <button class="icon-btn" id="historyBtn" aria-label="Chat history" title="Chat history">☷</button>
     <button class="icon-btn" id="newChat" aria-label="New chat" title="New chat">＋</button>
     <button class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings">⚙</button>
   </header>
@@ -68,6 +69,7 @@
       <button class="send" id="sendBtn" aria-label="Send">➤</button>
     </div>
     <div class="hint"><span>Gemini free tier · Usage limits apply</span><span id="modelLabel">gemini-3.5-flash-lite</span></div>
+    <nav class="bottom-nav" aria-label="Main navigation"><button type="button" id="chatNav">✦<br>Chat</button><button type="button" id="historyNav">☷<br>Chats</button><button type="button" id="settingsNav">⚙<br>Settings</button></nav>
   </div>
 </div>
 <div class="overlay" id="historyOverlay" role="dialog" aria-modal="true" aria-labelledby="historyTitle"><section class="history-sheet"><div class="history-head"><h2 id="historyTitle">Your chats</h2><button class="icon-btn" id="closeHistory" aria-label="Close chat history">×</button></div><div id="sessionList"></div></section></div>\n<div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
