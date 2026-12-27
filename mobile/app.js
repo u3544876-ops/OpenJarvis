@@ -20,6 +20,9 @@
   if (!sessions.some(s => s.id === activeSessionId)) activeSessionId = sessions[0].id;
   let busy = false;
   let recognition = null;
+  let liveVoice = false;
+  let wakeMode = false;
+  let voiceRestartTimer = null;
 
   function makeId() {
     return window.crypto?.randomUUID?.() || 'chat-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
@@ -54,6 +57,7 @@
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = /[\u0600-\u06FF]/.test(text) ? 'ur-PK' : (/[^\x00-\x7F]/.test(text) ? 'hi-IN' : 'en-US');
     utterance.rate = 1;
+    utterance.onend = () => { if (liveVoice) restartVoiceRecognition(); };
     window.speechSynthesis.speak(utterance);
   }
   function updateSpeakButton() {
@@ -176,7 +180,7 @@
       if (!response.ok) throw Object.assign(new Error(data?.error?.message || 'Gemini request failed'), { status: response.status });
       const answer = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
       if (!answer) throw new Error('The model returned an empty answer. Try again.');
-      addMessage('assistant', answer, sessionId); if (sessionId === activeSessionId) speakReply(answer);
+      addMessage('assistant', answer, sessionId); if (sessionId === activeSessionId && (settings.speakReplies || liveVoice)) speakReply(answer);
     } catch (error) {
       addMessage('assistant', '⚠ ' + friendlyError(error.message, error.status), sessionId);
     } finally {
@@ -189,18 +193,45 @@
   }
   function closeSettings() { $('settingsOverlay').classList.remove('open'); }
   function resizeInput() { const input = $('prompt'); input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; }
+  function restartVoiceRecognition() {
+    if (!liveVoice || !recognition || busy || (window.speechSynthesis && window.speechSynthesis.speaking)) return;
+    clearTimeout(voiceRestartTimer);
+    voiceRestartTimer = setTimeout(() => { try { recognition.start(); } catch {} }, 450);
+  }
+  function setVoiceMode(mode) {
+    liveVoice = mode !== 'off'; wakeMode = mode === 'wake';
+    $('liveVoiceBtn').classList.toggle('active', liveVoice && !wakeMode);
+    $('wakeVoiceBtn').classList.toggle('active', wakeMode);
+    $('liveVoiceBtn').setAttribute('aria-pressed', String(liveVoice && !wakeMode));
+    $('wakeVoiceBtn').setAttribute('aria-pressed', String(wakeMode));
+    if (!liveVoice) { clearTimeout(voiceRestartTimer); try { recognition?.stop(); } catch {} if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setStatus('Ready'); toast('Voice mode off.'); return; }
+    if (!settings.apiKey) { setVoiceMode('off'); openSettings(); toast('Add your Gemini API key first.'); return; }
+    setStatus(wakeMode ? 'Listening for Hey Jarvis…' : 'Live voice on…');
+    try { recognition.start(); } catch { toast('Allow microphone permission, then try again.'); }
+  }
   function setupVoice() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) { $('micBtn').addEventListener('click', () => toast('Voice input is not supported in this browser. Try Chrome.')); return; }
-    recognition = new SpeechRecognition(); recognition.lang = /^(ur|hi)/i.test(navigator.language || '') ? (navigator.language || 'ur-PK') : 'en-US'; recognition.interimResults = true; recognition.continuous = false;
-    recognition.onstart = () => $('micBtn').classList.add('listening');
-    recognition.onend = () => $('micBtn').classList.remove('listening');
-    recognition.onerror = (event) => toast(event.error === 'not-allowed' ? 'Allow microphone permission in Chrome.' : 'Voice input stopped.');
+    if (!SpeechRecognition) { $('micBtn').addEventListener('click', () => toast('Voice input is not supported in this browser. Try Chrome.')); $('liveVoiceBtn').disabled = true; $('wakeVoiceBtn').disabled = true; return; }
+    recognition = new SpeechRecognition(); recognition.lang = /^(ur|hi)/i.test(navigator.language || '') ? (navigator.language || 'ur-PK') : 'en-US'; recognition.interimResults = false; recognition.continuous = true;
+    recognition.onstart = () => { $('micBtn').classList.add('listening'); setStatus(wakeMode ? 'Say Hey Jarvis…' : 'Listening…'); };
+    recognition.onend = () => { $('micBtn').classList.remove('listening'); if (liveVoice) restartVoiceRecognition(); else setStatus('Ready'); };
+    recognition.onerror = (event) => { if (event.error === 'not-allowed') { setVoiceMode('off'); toast('Allow microphone permission in Chrome.'); } else if (event.error !== 'no-speech' && event.error !== 'aborted') toast('Voice input stopped.'); };
     recognition.onresult = (event) => {
-      let result = ''; for (let i = event.resultIndex; i < event.results.length; i++) result += event.results[i][0].transcript;
-      $('prompt').value = result; resizeInput();
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (!event.results[i].isFinal) continue;
+        const heard = event.results[i][0].transcript.trim(); if (!heard) continue;
+        if (wakeMode) {
+          const match = heard.match(/(?:hey|ہی|اے)\s*jarvis[,:،]?\s*(.*)/i);
+          if (!match) continue;
+          const command = match[1].trim();
+          if (command) { try { recognition.stop(); } catch {} sendMessage(command); }
+          else { if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Yes, I am listening.'); u.lang = 'en-US'; u.onend = restartVoiceRecognition; window.speechSynthesis.speak(u); } }
+        } else { try { recognition.stop(); } catch {} sendMessage(heard); }
+      }
     };
-    $('micBtn').addEventListener('click', () => { try { recognition.start(); } catch { try { recognition.stop(); } catch {} } });
+    $('micBtn').addEventListener('click', () => { if (liveVoice) { setVoiceMode('off'); return; } try { recognition.start(); } catch { try { recognition.stop(); } catch {} } });
+    $('liveVoiceBtn').addEventListener('click', () => setVoiceMode(liveVoice && !wakeMode ? 'off' : 'live'));
+    $('wakeVoiceBtn').addEventListener('click', () => setVoiceMode(wakeMode ? 'off' : 'wake'));
   }
   $('speakBtn').addEventListener('click', () => {
     settings.speakReplies = !settings.speakReplies;
@@ -218,7 +249,7 @@
   $('closeSettings').addEventListener('click', closeSettings);
   $('settingsOverlay').addEventListener('click', (event) => { if (event.target === $('settingsOverlay')) closeSettings(); });
   $('saveSettings').addEventListener('click', () => {
-    settings = { apiKey: $('apiKey').value.trim(), model: $('model').value.trim() || DEFAULT_MODEL, systemPrompt: $('systemPrompt').value.trim() || DEFAULT_SYSTEM };
+    settings = { ...settings, apiKey: $('apiKey').value.trim(), model: $('model').value.trim() || DEFAULT_MODEL, systemPrompt: $('systemPrompt').value.trim() || DEFAULT_SYSTEM };
     save(STORE_KEY, settings); $('modelLabel').textContent = settings.model; closeSettings(); toast('Settings saved on this device.');
   });
   $('clearKey').addEventListener('click', () => { settings.apiKey = ''; save(STORE_KEY, settings); $('apiKey').value = ''; toast('API key removed from this browser.'); });
