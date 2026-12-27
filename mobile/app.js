@@ -51,7 +51,7 @@
   }
   function setStatus(message) { $('statusText').textContent = message; }
   function speakReply(text) {
-    if (!settings.speakReplies || !('speechSynthesis' in window)) return;
+    if ((!settings.speakReplies && !liveVoice) || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const spokenText = String(text).replace(/```[\s\S]*?```/g, ' code block ').replace(/[*#`_]/g, ' ');
     const utterance = new SpeechSynthesisUtterance(spokenText);
