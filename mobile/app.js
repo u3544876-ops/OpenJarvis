@@ -310,7 +310,7 @@
     if (use) {
       const skill = skills.find(item => item.id === use.dataset.useSkill);
       if (!skill) return;
-      closeSkills(); $('prompt').value = 'Apply this saved skill: ' + skill.name + '\\nPurpose: ' + skill.description + '\\nInstructions: ' + skill.instructions + '\\n\\nMy task: ';
+      closeSkills(); $('prompt').value = 'Apply this saved skill: ' + skill.name + '\nPurpose: ' + skill.description + '\nInstructions: ' + skill.instructions + '\n\nMy task: ';
       resizeInput(); $('prompt').focus(); toast('Skill loaded. Add your task, then press send.');
     } else if (remove) {
       if (!confirm('Delete this saved skill from this device?')) return;
