@@ -273,6 +273,51 @@
     const button = event.target.closest('[data-prompt]');
     if (button) { $('prompt').value = button.dataset.prompt; sendMessage(button.dataset.prompt); }
   });
+
+  // Skills are stored as reviewed instruction templates, never executable code.
+  const SKILLS_KEY = 'openjarvis-mobile-skills-v1';
+  let skills = read(SKILLS_KEY, []);
+  if (!Array.isArray(skills)) skills = [];
+  function renderSkills() {
+    const list = $('skillsList');
+    if (!list) return;
+    if (!skills.length) { list.innerHTML = '<p class="empty-history">No saved skills yet. Create one below.</p>'; return; }
+    list.innerHTML = skills.map((skill) => '<article class="skill-card"><strong>' + escapeHtml(skill.name) + '</strong><p>' + escapeHtml(skill.description) + '</p><div class="skill-actions"><button class="secondary" data-use-skill="' + escapeHtml(skill.id) + '">Use skill</button><button class="secondary" data-delete-skill="' + escapeHtml(skill.id) + '">Delete</button></div></article>').join('');
+  }
+  function openSkills() { $('skillsOverlay').classList.add('open'); renderSkills(); }
+  function closeSkills() { $('skillsOverlay').classList.remove('open'); }
+  $('skillsBtn').addEventListener('click', openSkills);
+  $('skillsNav').addEventListener('click', openSkills);
+  $('closeSkills').addEventListener('click', closeSkills);
+  $('skillsOverlay').addEventListener('click', (event) => { if (event.target === $('skillsOverlay')) closeSkills(); });
+  $('saveSkill').addEventListener('click', () => {
+    const name = $('skillName').value.trim();
+    const description = $('skillDescription').value.trim();
+    const instructions = $('skillInstructions').value.trim();
+    const approved = $('skillApproval').checked;
+    if (!name || !description || !instructions) { toast('Fill in the skill name, purpose and instructions.'); return; }
+    if (name.length > 50 || description.length > 180 || instructions.length > 1800) { toast('Please shorten the skill details.'); return; }
+    if (!approved) { toast('Review the instructions and confirm before saving.'); return; }
+    if (/<script|javascript:|eval\s*\(|function\s*\(/i.test(instructions)) { toast('Executable code is not allowed in skills. Save plain-language instructions only.'); return; }
+    if (skills.length >= 30) { toast('Skill library is full (30 skills). Delete one first.'); return; }
+    skills.unshift({ id: makeId(), name, description, instructions, createdAt: Date.now() });
+    save(SKILLS_KEY, skills); $('skillName').value = ''; $('skillDescription').value = ''; $('skillInstructions').value = ''; $('skillApproval').checked = false;
+    renderSkills(); toast('Skill saved on this device after your approval.');
+  });
+  $('skillsList').addEventListener('click', (event) => {
+    const use = event.target.closest('[data-use-skill]');
+    const remove = event.target.closest('[data-delete-skill]');
+    if (use) {
+      const skill = skills.find(item => item.id === use.dataset.useSkill);
+      if (!skill) return;
+      closeSkills(); $('prompt').value = 'Apply this saved skill: ' + skill.name + '\\nPurpose: ' + skill.description + '\\nInstructions: ' + skill.instructions + '\\n\\nMy task: ';
+      resizeInput(); $('prompt').focus(); toast('Skill loaded. Add your task, then press send.');
+    } else if (remove) {
+      if (!confirm('Delete this saved skill from this device?')) return;
+      skills = skills.filter(item => item.id !== remove.dataset.deleteSkill); save(SKILLS_KEY, skills); renderSkills(); toast('Skill deleted.');
+    }
+  });
+
   $('modelLabel').textContent = settings.model || DEFAULT_MODEL;
   renderChat(); renderSessionList(); setupVoice(); updateSpeakButton();
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
