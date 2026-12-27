@@ -184,7 +184,7 @@
     } catch (error) {
       addMessage('assistant', '⚠ ' + friendlyError(error.message, error.status), sessionId);
     } finally {
-      typing.remove(); busy = false; $('sendBtn').disabled = false; $('sendBtn').textContent = '➤'; setStatus('Ready'); $('prompt').focus();
+      typing.remove(); busy = false; $('sendBtn').disabled = false; $('sendBtn').textContent = '➤'; setStatus(liveVoice ? (wakeMode ? 'Say Hey Jarvis…' : 'Live voice on…') : 'Ready'); $('prompt').focus(); if (liveVoice && !('speechSynthesis' in window && window.speechSynthesis.speaking)) restartVoiceRecognition();
     }
   }
   function openSettings() {
