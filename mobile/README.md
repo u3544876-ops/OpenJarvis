@@ -9,6 +9,9 @@ A standalone, phone-first PWA in `/mobile`. It can be hosted as a static GitHub 
 - Bottom navigation for Chat, Chats and Settings
 - Local chat history and on-device settings
 - Browser speech-to-text when supported
+- Optional spoken assistant replies using the phone's built-in speech synthesis (Urdu/Hindi/English language selection is automatic where possible)
+- Live voice conversation mode: speak, hear Jarvis reply, and continue hands-free while the page remains open
+- Optional “Hey Jarvis” wake-phrase mode while the app is open and microphone permission is granted
 - PWA manifest and offline app shell
 
 ## API key setup
@@ -27,3 +30,7 @@ The workflow at `.github/workflows/mobile-pages.yml` publishes only this folder 
 `https://u3544876-ops.github.io/OpenJarvis/`
 
 The workflow deploys the mobile app from the `mobile/` directory as the site root.
+
+## Voice mode notes
+
+Live voice and wake-phrase recognition use the browser Web Speech API. Support and Urdu/Hindi recognition quality depend on the Android browser and installed speech services. Keep the app open, the screen awake, and microphone permission granted. A GitHub Pages PWA cannot continuously listen after it is closed or reliably run a wake word in the background; native Android integration would be needed for that.
