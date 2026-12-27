@@ -34,3 +34,11 @@ The workflow deploys the mobile app from the `mobile/` directory as the site roo
 ## Voice mode notes
 
 Live voice and wake-phrase recognition use the browser Web Speech API. Support and Urdu/Hindi recognition quality depend on the Android browser and installed speech services. Keep the app open, the screen awake, and microphone permission granted. A GitHub Pages PWA cannot continuously listen after it is closed or reliably run a wake word in the background; native Android integration would be needed for that.
+
+
+## Skills Library
+- Save up to 30 reusable, plain-language instruction skills on this device.
+- A skill requires an explicit review/approval checkbox before saving.
+- Skills are inserted into the chat as instructions when selected; review the resulting prompt before sending.
+- Generated skills are not executable code and cannot silently install packages, run commands, access accounts, or change device settings.
+- Skills are stored in this browser's local storage and do not sync across devices.
