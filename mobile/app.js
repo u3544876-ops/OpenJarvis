@@ -6,7 +6,8 @@
   const ACTIVE_KEY = 'openjarvis-mobile-active-v2';
   const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
   const DEFAULT_SYSTEM = 'You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.';
-  let settings = read(STORE_KEY, { apiKey: '', model: DEFAULT_MODEL, systemPrompt: DEFAULT_SYSTEM });
+  let settings = read(STORE_KEY, { apiKey: '', model: DEFAULT_MODEL, systemPrompt: DEFAULT_SYSTEM, speakReplies: false });
+  settings.speakReplies = Boolean(settings.speakReplies);
   let sessions = read(SESSIONS_KEY, null);
   if (!Array.isArray(sessions)) {
     const oldMessages = read(LEGACY_CHAT_KEY, []);
@@ -46,6 +47,23 @@
     clearTimeout(toast.timer); toast.timer = setTimeout(() => node.style.display = 'none', 3200);
   }
   function setStatus(message) { $('statusText').textContent = message; }
+  function speakReply(text) {
+    if (!settings.speakReplies || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(text).replace(/```[\\s\\S]*?```/g, ' code block ').replace(/[*#`_]/g, ' '));
+    utterance.lang = /[\\u0600-\\u06FF]/.test(text) ? 'ur-PK' : (/[^\\x00-\\x7F]/.test(text) ? 'hi-IN' : 'en-US');
+    utterance.rate = 1;
+    window.speechSynthesis.speak(utterance);
+  }
+  function updateSpeakButton() {
+    const button = $('speakBtn');
+    if (!button) return;
+    button.classList.toggle('active', settings.speakReplies);
+    button.setAttribute('aria-pressed', String(settings.speakReplies));
+    button.title = settings.speakReplies ? 'Turn voice replies off' : 'Read Jarvis replies aloud';
+    button.setAttribute('aria-label', button.title);
+    button.textContent = settings.speakReplies ? '🔊' : '🔈';
+  }
   function scrollBottom() { const box = $('messages'); box.scrollTop = box.scrollHeight; }
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -157,7 +175,7 @@
       if (!response.ok) throw Object.assign(new Error(data?.error?.message || 'Gemini request failed'), { status: response.status });
       const answer = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
       if (!answer) throw new Error('The model returned an empty answer. Try again.');
-      addMessage('assistant', answer, sessionId);
+      addMessage('assistant', answer, sessionId); if (sessionId === activeSessionId) speakReply(answer);
     } catch (error) {
       addMessage('assistant', '⚠ ' + friendlyError(error.message, error.status), sessionId);
     } finally {
@@ -173,7 +191,7 @@
   function setupVoice() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) { $('micBtn').addEventListener('click', () => toast('Voice input is not supported in this browser. Try Chrome.')); return; }
-    recognition = new SpeechRecognition(); recognition.lang = navigator.language || 'en-US'; recognition.interimResults = true; recognition.continuous = false;
+    recognition = new SpeechRecognition(); recognition.lang = /^(ur|hi)/i.test(navigator.language || '') ? (navigator.language || 'ur-PK') : 'en-US'; recognition.interimResults = true; recognition.continuous = false;
     recognition.onstart = () => $('micBtn').classList.add('listening');
     recognition.onend = () => $('micBtn').classList.remove('listening');
     recognition.onerror = (event) => toast(event.error === 'not-allowed' ? 'Allow microphone permission in Chrome.' : 'Voice input stopped.');
@@ -183,6 +201,12 @@
     };
     $('micBtn').addEventListener('click', () => { try { recognition.start(); } catch { try { recognition.stop(); } catch {} } });
   }
+  $('speakBtn').addEventListener('click', () => {
+    settings.speakReplies = !settings.speakReplies;
+    save(STORE_KEY, settings); updateSpeakButton();
+    if (!settings.speakReplies && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    toast(settings.speakReplies ? 'Jarvis voice replies are on.' : 'Jarvis voice replies are off.');
+  });
   $('sendBtn').addEventListener('click', () => sendMessage($('prompt').value));
   $('prompt').addEventListener('input', resizeInput);
   $('prompt').addEventListener('keydown', (event) => {
@@ -218,6 +242,6 @@
     if (button) { $('prompt').value = button.dataset.prompt; sendMessage(button.dataset.prompt); }
   });
   $('modelLabel').textContent = settings.model || DEFAULT_MODEL;
-  renderChat(); renderSessionList(); setupVoice();
+  renderChat(); renderSessionList(); setupVoice(); updateSpeakButton();
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 })();
