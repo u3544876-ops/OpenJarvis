@@ -50,8 +50,9 @@
   function speakReply(text) {
     if (!settings.speakReplies || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(String(text).replace(/```[\\s\\S]*?```/g, ' code block ').replace(/[*#`_]/g, ' '));
-    utterance.lang = /[\\u0600-\\u06FF]/.test(text) ? 'ur-PK' : (/[^\\x00-\\x7F]/.test(text) ? 'hi-IN' : 'en-US');
+    const spokenText = String(text).replace(/```[\s\S]*?```/g, ' code block ').replace(/[*#`_]/g, ' ');
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.lang = /[\u0600-\u06FF]/.test(text) ? 'ur-PK' : (/[^\x00-\x7F]/.test(text) ? 'hi-IN' : 'en-US');
     utterance.rate = 1;
     window.speechSynthesis.speak(utterance);
   }
