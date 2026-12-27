@@ -9,6 +9,7 @@ A standalone, phone-first PWA in `/mobile`. It can be hosted as a static GitHub 
 - Bottom navigation for Chat, Chats and Settings
 - Local chat history and on-device settings
 - Browser speech-to-text when supported
+- Optional spoken assistant replies using the phone's built-in speech synthesis (Urdu/Hindi/English language selection is automatic where possible)
 - PWA manifest and offline app shell
 
 ## API key setup
