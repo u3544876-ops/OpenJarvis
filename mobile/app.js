@@ -158,6 +158,34 @@
     if (status >= 500) return 'OpenRouter is temporarily unavailable. Please try again later.';
     return raw || 'Something went wrong. Please try again.';
   }
+  function isSkillSaveRequest(text) {
+    const t = String(text || '').toLowerCase();
+    const mentionsSkill = /\\bskill\\b|سکل|اسکل/.test(t);
+    const asksBuildOrSave = /\\b(make|create|build|save|store|remember|keep|banao|bana|banado|save kar|save it)\\b|بنا[ؤو]?|تیار کرو|محفوظ|سیو|اپنے اندر/.test(t);
+    return mentionsSkill && asksBuildOrSave;
+  }
+  async function buildTestAndSaveFromChat(request, sessionId) {
+    const say = (message) => addMessage('assistant', message, sessionId);
+    say('میں تمہاری بات سمجھ گیا ہوں۔ اب Skill بنا رہا ہوں، اس کے نمونہ ٹیسٹ چلا رہا ہوں، پھر Cloud میں محفوظ کروں گا…');
+    const invoke = async (body) => {
+      const { data, error } = await cloud.functions.invoke('skills', { body: { ...body, model: settings.model || DEFAULT_MODEL } });
+      if (error || data?.error) throw new Error(error?.message || data.error);
+      return data;
+    };
+    let built = await invoke({ action: 'build', request });
+    let draft = built.draft;
+    let tested = await invoke({ action: 'test', skill: draft });
+    if (tested.passed < tested.total) {
+      const feedback = 'The first AI-simulated test run passed ' + tested.passed + ' of ' + tested.total + '. Improve the instructions to address these failed test results: ' + JSON.stringify(tested.results.filter(r => !r.passed));
+      const improved = await invoke({ action: 'improve', request: feedback, skill: draft });
+      draft = improved.draft;
+      tested = await invoke({ action: 'test', skill: draft });
+    }
+    draft.tests = draft.tests.map((test, i) => ({ ...test, test_result: tested.results[i] || null }));
+    const saved = await invoke({ action: 'save', skill: draft });
+    if (!saved.saved?.id) throw new Error('The Skill could not be confirmed as saved.');
+    say('✅ Skill بن گئی اور تمہاری Jarvis Cloud Library میں محفوظ ہو گئی۔\\n\\nنام: ' + draft.name + '\\nٹیسٹ: ' + tested.passed + '/' + tested.total + ' کامیاب\\n' + (tested.passed === tested.total ? 'تمام AI-simulated checks پاس ہوئے۔' : 'کچھ checks ابھی ناکام ہیں؛ Skill محفوظ ہے مگر اسے مزید بہتر کرنا ہوگا۔') + '\\n\\nنوٹ: یہ AI کے ذریعے instruction checks ہیں، حقیقی browser یا device actions کی testing نہیں۔');
+  }
   async function sendMessage(text) {
     const prompt = String(text || '').trim();
     if (!prompt || busy) return;
@@ -168,17 +196,21 @@
     const typing = document.createElement('div'); typing.className = 'typing'; typing.textContent = 'Jarvis is thinking…';
     if (sessionId === activeSessionId) { $('messages').append(typing); scrollBottom(); }
     try {
-      const session = sessions.find(s => s.id === sessionId);
-      const messages = [
-        { role: 'system', content: settings.systemPrompt || DEFAULT_SYSTEM },
-        ...(session?.messages || []).filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.text }))
-      ];
-      const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'chat', model: settings.model || DEFAULT_MODEL, messages } });
-      if (error) throw new Error(error.message || 'Jarvis cloud request failed.');
-      if (data?.error) throw new Error(data.error);
-      const answer = String(data?.answer || '').trim();
-      if (!answer) throw new Error('The model returned an empty answer. Try again.');
-      addMessage('assistant', answer, sessionId); if (sessionId === activeSessionId && (settings.speakReplies || liveVoice)) speakReply(answer);
+      if (isSkillSaveRequest(prompt)) {
+        await buildTestAndSaveFromChat(prompt, sessionId);
+      } else {
+        const session = sessions.find(s => s.id === sessionId);
+        const messages = [
+          { role: 'system', content: settings.systemPrompt || DEFAULT_SYSTEM },
+          ...(session?.messages || []).filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.text }))
+        ];
+        const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'chat', model: settings.model || DEFAULT_MODEL, messages } });
+        if (error) throw new Error(error.message || 'Jarvis cloud request failed.');
+        if (data?.error) throw new Error(data.error);
+        const answer = String(data?.answer || '').trim();
+        if (!answer) throw new Error('The model returned an empty answer. Try again.');
+        addMessage('assistant', answer, sessionId); if (sessionId === activeSessionId && (settings.speakReplies || liveVoice)) speakReply(answer);
+      }
     } catch (error) {
       addMessage('assistant', '⚠ ' + friendlyError(error.message, error.status), sessionId);
     } finally {
@@ -201,7 +233,7 @@
     $('liveVoiceBtn').classList.toggle('active', liveVoice);
     $('liveVoiceBtn').setAttribute('aria-pressed', String(liveVoice));
     if (!liveVoice) { clearTimeout(voiceRestartTimer); try { recognition?.stop(); } catch {} if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setStatus('Ready'); toast('Voice mode off.'); return; }
-    if (!settings.apiKey) { setVoiceMode('off'); openSettings(); toast('Add your OpenRouter API key first.'); return; }
+    if (!cloudUser) { setVoiceMode('off'); toast('Jarvis cloud is connecting. Try again in a moment.'); initCloud(); return; }
     setStatus(wakeMode ? 'Listening for Hey Jarvis…' : 'Live voice on…');
     try { recognition.start(); } catch { toast('Allow microphone permission, then try again.'); }
   }
