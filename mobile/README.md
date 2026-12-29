@@ -33,4 +33,4 @@ The workflow deploys the mobile app from the `mobile/` directory as the site roo
 
 ## Voice mode notes
 
-Live voice and wake-phrase recognition use the browser Web Speech API. Support and Urdu/Hindi recognition quality depend on the Android browser and installed speech services. Keep the app open, the screen awake, and microphone permission granted. A GitHub Pages PWA cannot continuously listen after it is closed or reliably run a wake word in the background; native Android integration would be needed for that.
+Live voice and microphone recognition use the browser Web Speech API. Support and Urdu/Hindi recognition quality depend on the Android browser and installed speech services. Keep the app open, the screen awake, and microphone permission granted. A GitHub Pages PWA cannot continuously listen after it is closed or reliably run a wake word in the background; native Android integration would be needed for that.
