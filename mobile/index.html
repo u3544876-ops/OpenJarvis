@@ -60,7 +60,7 @@
   </header>
   <main id="messages" aria-live="polite">
     <section class="welcome" id="welcome">
-      <div class="orb">✦</div><h1 id="chatTitle">New chat</h1>
+      <div class="orb">✦</div><h1 id="welcomeTitle">New chat</h1>
       <p>Ask questions, get help with study, writing, ideas and everyday tasks.</p>
       <div class="suggestions">
         <button class="suggestion" data-prompt="Explain artificial intelligence in simple words.">✧ Learn something</button>
@@ -72,7 +72,7 @@
   </main>
   <div class="composer-wrap">
     <div class="composer">
-      <button class="plus" id="newChat" type="button" aria-label="New chat" title="New chat">＋</button>
+      <button class="plus" id="newChatComposer" type="button" aria-label="New chat" title="New chat">＋</button>
       <textarea id="prompt" rows="1" placeholder="Reply to Jarvis" enterkeyhint="send"></textarea>
       <button class="mic" id="micBtn" title="Speak a message" aria-label="Speak a message">🎙</button>
       <button class="voice-mode" id="liveVoiceBtn" type="button" aria-pressed="false" aria-label="Start voice conversation" title="Start voice conversation">▥</button>
@@ -86,12 +86,12 @@
 <div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
   <section class="sheet">
     <h2 id="settingsTitle">Jarvis settings</h2>
-    <p>Connect your OpenRouter API key to use Claude. The key stays in this browser on this device.</p>
-    <label class="field"><span>OpenRouter API key</span><input id="apiKey" type="password" autocomplete="off" placeholder="Paste your sk-or-v1 key"></label>
+    <p>Jarvis connects securely through your cloud account. Your OpenRouter key stays in Supabase and is never stored in this browser.</p>
+    
     <label class="field"><span>Claude model ID</span><input id="model" value="anthropic/claude-sonnet-5.6" spellcheck="false"></label>
     <label class="field"><span>Assistant style</span><textarea id="systemPrompt" rows="3">You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.</textarea></label>
-    <div class="notice">Privacy: your API key and chat history are stored in this browser's local storage and your key is sent to OpenRouter when you chat. Do not use this on a shared phone. Never paste your key into GitHub or share it with anyone.</div>
-    <div class="actions"><button class="secondary" id="clearKey">Remove key</button><button class="primary" id="saveSettings">Save settings</button></div>
+    <div class="notice">Security: the OpenRouter API key is stored on the Supabase backend. The browser only uses a public publishable key and your signed-in session.</div>
+    <div class="actions"><button class="primary" id="saveSettings">Save settings</button></div>
     <div class="actions"><button class="secondary" id="clearHistory">Clear chat history</button><button class="secondary" id="closeSettings">Close</button></div>
     <p style="margin-top:14px"><a href="https://openrouter.ai/keys" target="_blank" rel="noopener" style="color:#75dce8">OpenRouter API keys ↗</a></p>
   </section>
