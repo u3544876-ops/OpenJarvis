@@ -158,33 +158,46 @@
     if (status >= 500) return 'OpenRouter is temporarily unavailable. Please try again later.';
     return raw || 'Something went wrong. Please try again.';
   }
-  function isSkillSaveRequest(text) {
-    const t = String(text || '').toLowerCase();
-    const mentionsSkill = /\bskill\b|سکل|اسکل/.test(t);
-    const asksBuildOrSave = /\b(make|create|build|save|store|remember|keep|banao|bana|banado|save kar|save it)\b|بنا[ؤو]?|تیار کرو|محفوظ|سیو|اپنے اندر/.test(t);
-    return mentionsSkill && asksBuildOrSave;
+  function isSkillSaveRequest(text, recentMessages = []) {
+    const current = String(text || '').toLowerCase();
+    const recent = recentMessages.slice(-6).map(m => String(m.text || '')).join('\n').toLowerCase();
+    const combined = current + '\n' + recent;
+    const mentionsSkill = /\bskill\b|سکل|اسکل|مہارت/.test(combined);
+    const asksBuildOrSave = /\b(make|create|build|save|sav|sev|store|remember|keep|banao|bana|banado|save it|save this|save karo|save kar lo|sev kar lo|isko save|isey save)\b|بنا[ؤو]?|تیار کرو|محفوظ|سیو|اپنے اندر|رکھ لو|محفوظ کر دو/.test(current);
+    const structuredSkill = /(^|\n)\s*(#\s*)?(skill\s*:|📚\s*skill|##\s*skill)/i.test(combined);
+    return mentionsSkill && (asksBuildOrSave || (structuredSkill && /save|sev|سیو|محفوظ|رکھ لو/.test(current)));
   }
-  async function buildTestAndSaveFromChat(request, sessionId) {
+  async function buildTestAndSaveFromChat(request, sessionId, recentMessages = []) {
     const say = (message) => addMessage('assistant', message, sessionId);
-    say('میں تمہاری بات سمجھ گیا ہوں۔ اب Skill بنا رہا ہوں، اس کے نمونہ ٹیسٹ چلا رہا ہوں، پھر Cloud میں محفوظ کروں گا…');
+    say('میں تمہاری Skill تیار کر رہا ہوں، اس کے ٹیسٹ چلا رہا ہوں، ناکامی پر اسے بہتر کروں گا اور پھر Cloud میں محفوظ ہونے کی تصدیق کروں گا…');
     const invoke = async (body) => {
       const { data, error } = await cloud.functions.invoke('skills', { body: { ...body, model: settings.model || DEFAULT_MODEL } });
       if (error || data?.error) throw new Error(error?.message || data.error);
       return data;
     };
-    let built = await invoke({ action: 'build', request });
+    const previousSkillText = recentMessages.slice(-6).filter(m => m.role === 'user').map(m => m.text).join('\n\n');
+    const fullRequest = previousSkillText && !/skill|سکل|اسکل/i.test(request)
+      ? 'Use this skill description from the recent conversation, then follow my latest instruction:\n' + previousSkillText + '\n\nLATEST REQUEST:\n' + request
+      : request;
+    let built = await invoke({ action: 'build', request: fullRequest });
     let draft = built.draft;
     let tested = await invoke({ action: 'test', skill: draft });
-    if (tested.passed < tested.total) {
-      const feedback = 'The first AI-simulated test run passed ' + tested.passed + ' of ' + tested.total + '. Improve the instructions to address these failed test results: ' + JSON.stringify(tested.results.filter(r => !r.passed));
+    let attempts = 0;
+    while (tested.passed < tested.total && attempts < 2) {
+      attempts++;
+      const feedback = 'Improve this skill based on these failed simulated test results. Preserve the purpose and fix the failures: ' + JSON.stringify(tested.results.filter(r => !r.passed));
       const improved = await invoke({ action: 'improve', request: feedback, skill: draft });
       draft = improved.draft;
       tested = await invoke({ action: 'test', skill: draft });
     }
     draft.tests = draft.tests.map((test, i) => ({ ...test, test_result: tested.results[i] || null }));
     const saved = await invoke({ action: 'save', skill: draft });
-    if (!saved.saved?.id) throw new Error('The Skill could not be confirmed as saved.');
-    say('✅ Skill بن گئی اور تمہاری Jarvis Cloud Library میں محفوظ ہو گئی۔\n\nنام: ' + draft.name + '\nٹیسٹ: ' + tested.passed + '/' + tested.total + ' کامیاب\n' + (tested.passed === tested.total ? 'تمام AI-simulated checks پاس ہوئے۔' : 'کچھ checks ابھی ناکام ہیں؛ Skill محفوظ ہے مگر اسے مزید بہتر کرنا ہوگا۔') + '\n\nنوٹ: یہ AI کے ذریعے instruction checks ہیں، حقیقی browser یا device actions کی testing نہیں۔');
+    if (!saved.saved?.id) throw new Error('Save was not confirmed by the Cloud database.');
+    const verify = await invoke({ action: 'get', id: saved.saved.id });
+    if (!verify.skill?.id) throw new Error('The Cloud did not return the saved Skill for verification.');
+    const report = tested.results.map((r, i) => (r.passed ? '✅' : '❌') + ' Test ' + (i + 1) + ': ' + (r.reason || r.actual || (r.passed ? 'Passed' : 'Failed'))).join('\n');
+    say('✅ Skill Cloud میں محفوظ ہو گئی اور دوبارہ کھول کر تصدیق بھی ہو گئی۔\n\nنام: ' + draft.name + '\nکامیاب ٹیسٹ: ' + tested.passed + '/' + tested.total + '\n\n' + report + '\n\nTesting کی قسم: AI-simulated test run۔ یہ ہدایات کو دیے گئے نمونہ inputs پر چیک کرتی ہے؛ حقیقی ویب/فون actions تبھی test ہوں گے جب متعلقہ tools اس ایپ میں جوڑے جائیں۔');
+    await loadSkills();
   }
   async function sendMessage(text) {
     const prompt = String(text || '').trim();
@@ -196,8 +209,9 @@
     const typing = document.createElement('div'); typing.className = 'typing'; typing.textContent = 'Jarvis is thinking…';
     if (sessionId === activeSessionId) { $('messages').append(typing); scrollBottom(); }
     try {
-      if (isSkillSaveRequest(prompt)) {
-        await buildTestAndSaveFromChat(prompt, sessionId);
+      const recentMessages = sessions.find(s => s.id === sessionId)?.messages || [];
+      if (isSkillSaveRequest(prompt, recentMessages)) {
+        await buildTestAndSaveFromChat(prompt, sessionId, recentMessages);
       } else {
         const session = sessions.find(s => s.id === sessionId);
         const messages = [
