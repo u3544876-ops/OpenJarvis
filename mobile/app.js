@@ -160,8 +160,8 @@
   }
   function isSkillSaveRequest(text) {
     const t = String(text || '').toLowerCase();
-    const mentionsSkill = /\\bskill\\b|سکل|اسکل/.test(t);
-    const asksBuildOrSave = /\\b(make|create|build|save|store|remember|keep|banao|bana|banado|save kar|save it)\\b|بنا[ؤو]?|تیار کرو|محفوظ|سیو|اپنے اندر/.test(t);
+    const mentionsSkill = /\bskill\b|سکل|اسکل/.test(t);
+    const asksBuildOrSave = /\b(make|create|build|save|store|remember|keep|banao|bana|banado|save kar|save it)\b|بنا[ؤو]?|تیار کرو|محفوظ|سیو|اپنے اندر/.test(t);
     return mentionsSkill && asksBuildOrSave;
   }
   async function buildTestAndSaveFromChat(request, sessionId) {
@@ -184,7 +184,7 @@
     draft.tests = draft.tests.map((test, i) => ({ ...test, test_result: tested.results[i] || null }));
     const saved = await invoke({ action: 'save', skill: draft });
     if (!saved.saved?.id) throw new Error('The Skill could not be confirmed as saved.');
-    say('✅ Skill بن گئی اور تمہاری Jarvis Cloud Library میں محفوظ ہو گئی۔\\n\\nنام: ' + draft.name + '\\nٹیسٹ: ' + tested.passed + '/' + tested.total + ' کامیاب\\n' + (tested.passed === tested.total ? 'تمام AI-simulated checks پاس ہوئے۔' : 'کچھ checks ابھی ناکام ہیں؛ Skill محفوظ ہے مگر اسے مزید بہتر کرنا ہوگا۔') + '\\n\\nنوٹ: یہ AI کے ذریعے instruction checks ہیں، حقیقی browser یا device actions کی testing نہیں۔');
+    say('✅ Skill بن گئی اور تمہاری Jarvis Cloud Library میں محفوظ ہو گئی۔\n\nنام: ' + draft.name + '\nٹیسٹ: ' + tested.passed + '/' + tested.total + ' کامیاب\n' + (tested.passed === tested.total ? 'تمام AI-simulated checks پاس ہوئے۔' : 'کچھ checks ابھی ناکام ہیں؛ Skill محفوظ ہے مگر اسے مزید بہتر کرنا ہوگا۔') + '\n\nنوٹ: یہ AI کے ذریعے instruction checks ہیں، حقیقی browser یا device actions کی testing نہیں۔');
   }
   async function sendMessage(text) {
     const prompt = String(text || '').trim();
