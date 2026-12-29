@@ -44,24 +44,29 @@ Deno.serve(async (req) => {
     if (action === "test") {
       const skill = body.skill || {};
       if (!skill.name || !skill.instructions || !Array.isArray(skill.tests) || !skill.tests.length) return json({ error: "A skill with test cases is required." }, 400);
+      const cases = skill.tests.slice(0, 6);
       const testPrompt = [
-        "You are a careful skill test evaluator. Simulate applying the skill instructions to each supplied test input. Do not claim external tools, browsing, or device actions. Evaluate only whether the instructions produce the expected behavior. Return ONLY JSON: {results:[{index:number,passed:boolean,actual:string,reason:string}]}",
+        "You are executing a structured, simulated acceptance test for a reusable assistant skill.",
+        "For EACH test case: apply the skill instructions to the case input as if you were the assistant, produce the expected user-facing behavior, compare it with expected and pass_criteria, and report whether it passes.",
+        "Do not merely judge whether the test case is well written. Actually work through the input and provide a concise sample output in actual. Do not claim real browsing, external tools, phone/device actions, or side effects. If a test requires an unavailable external action, mark it failed and explain the limitation.",
+        "Return ONLY valid JSON: {results:[{index:number,passed:boolean,actual:string,reason:string}]}",
         "SKILL NAME: " + skill.name,
-        "INSTRUCTIONS: " + skill.instructions,
-        "TEST CASES: " + JSON.stringify(skill.tests.slice(0, 6))
+        "SKILL INSTRUCTIONS: " + skill.instructions,
+        "TEST CASES: " + JSON.stringify(cases)
       ].join("\n\n");
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: { "Authorization": "Bearer " + openRouterKey, "Content-Type": "application/json", "X-Title": "OpenJarvis Skill Test Runner" },
-        body: JSON.stringify({ model: String(body.model || "anthropic/claude-sonnet-5.6"), messages: [{ role: "user", content: testPrompt }], temperature: 0, max_tokens: 2500 })
+        body: JSON.stringify({ model: String(body.model || "anthropic/claude-sonnet-5.6"), messages: [{ role: "user", content: testPrompt }], temperature: 0, max_tokens: 3500 })
       });
       const result = await response.json();
       if (!response.ok) return json({ error: result?.error?.message || "Skill test evaluation failed." }, response.status);
-      const raw = String(result.choices?.[0]?.message?.content || "").replace(/^\`\`\`json\s*/i, "").replace(/\s*\`\`\`$/, "").trim();
+      const fence = String.fromCharCode(96).repeat(3);
+      const raw = String(result.choices?.[0]?.message?.content || "").replace(new RegExp("^" + fence + "json\\s*", "i"), "").replace(new RegExp("\\s*" + fence + "$"), "").trim();
       const evaluated = JSON.parse(raw);
       const results = Array.isArray(evaluated.results) ? evaluated.results.slice(0, 6) : [];
-      if (results.length !== Math.min(skill.tests.length, 6)) return json({ error: "The evaluator returned incomplete test results. Please retry." }, 502);
-      return json({ results, passed: results.filter((r: any) => r.passed).length, total: results.length, test_type: "AI-simulated instruction checks" });
+      if (results.length !== cases.length || results.some((r: any) => typeof r.passed !== "boolean" || typeof r.actual !== "string")) return json({ error: "The evaluator returned incomplete test results. Please retry." }, 502);
+      return json({ results, passed: results.filter((r: any) => r.passed).length, total: results.length, test_type: "AI-simulated acceptance tests" });
     }
     if (action === "list") {
       const { data, error } = await supabase.from("skills").select("id,name,description,version,status,updated_at").eq("user_id", user.id).eq("status", "active").order("updated_at", { ascending: false });
