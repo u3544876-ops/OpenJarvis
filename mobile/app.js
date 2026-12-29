@@ -4,10 +4,10 @@
   const LEGACY_CHAT_KEY = 'openjarvis-mobile-chat-v1';
   const SESSIONS_KEY = 'openjarvis-mobile-sessions-v2';
   const ACTIVE_KEY = 'openjarvis-mobile-active-v2';
-  const DEFAULT_MODEL = 'anthropic/claude-sonnet-4.5';
+  const DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6';
   const DEFAULT_SYSTEM = 'You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.';
   let settings = read(STORE_KEY, { apiKey: '', model: DEFAULT_MODEL, systemPrompt: DEFAULT_SYSTEM, speakReplies: false });
-  if (String(settings.model || '').startsWith('gemini-')) settings.model = DEFAULT_MODEL;
+  if (String(settings.model || '').startsWith('gemini-') || settings.model === 'anthropic/claude-sonnet-4.5') settings.model = DEFAULT_MODEL;
   if (settings.apiKey && !String(settings.apiKey).startsWith('sk-or-')) settings.apiKey = '';
   settings.speakReplies = Boolean(settings.speakReplies);
   let sessions = read(SESSIONS_KEY, null);
@@ -212,7 +212,7 @@
     $('liveVoiceBtn').classList.toggle('active', liveVoice);
     $('liveVoiceBtn').setAttribute('aria-pressed', String(liveVoice));
     if (!liveVoice) { clearTimeout(voiceRestartTimer); try { recognition?.stop(); } catch {} if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setStatus('Ready'); toast('Voice mode off.'); return; }
-    if (!settings.apiKey) { setVoiceMode('off'); openSettings(); toast('Add your Gemini API key first.'); return; }
+    if (!settings.apiKey) { setVoiceMode('off'); openSettings(); toast('Add your OpenRouter API key first.'); return; }
     setStatus(wakeMode ? 'Listening for Hey Jarvis…' : 'Live voice on…');
     try { recognition.start(); } catch { toast('Allow microphone permission, then try again.'); }
   }
