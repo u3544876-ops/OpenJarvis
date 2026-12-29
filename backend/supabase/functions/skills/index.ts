@@ -1,0 +1,78 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "POST required" }, 405);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const openRouterKey = Deno.env.get("OPENROUTER_API_KEY");
+  if (!openRouterKey) return json({ error: "Backend is missing OPENROUTER_API_KEY." }, 503);
+
+  const auth = req.headers.get("Authorization") || "";
+  const supabase = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: auth } } });
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return json({ error: "Sign in is required." }, 401);
+
+  try {
+    const body = await req.json();
+    const action = String(body.action || "");
+    if (action === "list") {
+      const { data, error } = await supabase.from("skills").select("id,name,description,version,status,updated_at").eq("user_id", user.id).eq("status", "active").order("updated_at", { ascending: false });
+      if (error) throw error;
+      return json({ skills: data || [] });
+    }
+    if (action === "get") {
+      const { data, error } = await supabase.from("skills").select("*").eq("id", body.id).eq("user_id", user.id).single();
+      if (error) throw error;
+      return json({ skill: data });
+    }
+    if (action === "save") {
+      const s = body.skill || {};
+      if (!s.name || !s.instructions || !Array.isArray(s.tests)) return json({ error: "A tested skill draft is required." }, 400);
+      const record = { user_id: user.id, name: String(s.name).slice(0, 100), description: String(s.description || "").slice(0, 500), instructions: String(s.instructions).slice(0, 20000), input_schema: s.input_schema || {}, tests: s.tests.slice(0, 20), version: Number(s.version || 1), updated_at: new Date().toISOString() };
+      const { data, error } = await supabase.from("skills").insert(record).select("id,name,version,updated_at").single();
+      if (error) throw error;
+      return json({ saved: data });
+    }
+    if (action !== "build" && action !== "improve") return json({ error: "Unknown action." }, 400);
+
+    const request = String(body.request || "").trim();
+    if (!request || request.length > 5000) return json({ error: "Describe the skill (up to 5,000 characters)." }, 400);
+    const model = String(body.model || "anthropic/claude-sonnet-5.6");
+    const messages = [
+      { role: "system", content: "You are the OpenJarvis Skill Architect. Design reusable, safe skills. A skill is instructions and a structured input/output contract, not executable code. Never request secrets, unrestricted device access, or hidden actions. Include concrete test cases. Return ONLY valid JSON with keys name, description, instructions, input_schema, tests. tests must be an array of 3-6 objects with input, expected, and pass_criteria. Make the skill self-contained and practical." },
+      { role: "user", content: (action === "improve" ? "Improve this existing skill using the feedback below. Preserve its purpose.\nEXISTING SKILL:\n" + JSON.stringify(body.skill || {}) + "\nFEEDBACK:\n" : "Create a new reusable skill. Research is limited to the information and tools explicitly available in this app; do not claim to have browsed the web.\nREQUEST:\n") + request }
+    ];
+    const callModel = async (extra: string) => {
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + openRouterKey, "Content-Type": "application/json", "X-Title": "OpenJarvis Skill Builder" },
+        body: JSON.stringify({ model, messages: [...messages, ...(extra ? [{ role: "user", content: extra }] : [])], temperature: 0.2, max_tokens: 3000 })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error?.message || "Model request failed.");
+      const raw = String(result.choices?.[0]?.message?.content || "").replace(/^```json\s*/i, "").replace(/\s*```$/, "").trim();
+      return JSON.parse(raw);
+    };
+
+    let draft = await callModel("");
+    // One reviewer pass checks completeness, testability and safety before returning a draft.
+    const reviewed = await callModel("Review and repair the draft below. Ensure all tests have input, expected, and pass_criteria; remove unsafe or impossible claims. Return the complete corrected JSON only.\nDRAFT:\n" + JSON.stringify(draft));
+    draft = reviewed;
+    if (!draft.name || !draft.instructions || !Array.isArray(draft.tests) || draft.tests.length < 3) {
+      return json({ error: "The model did not produce a complete skill. Please try a more specific description." }, 502);
+    }
+    return json({ draft: { ...draft, version: Number(body.skill?.version || 0) + 1 }, review_passes: 1, requires_user_approval: true });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Skill builder failed." }, 500);
+  }
+});
