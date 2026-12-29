@@ -25,6 +25,22 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const action = String(body.action || "");
+    if (action === "chat") {
+      const incoming = Array.isArray(body.messages) ? body.messages : [];
+      if (!incoming.length || incoming.length > 100) return json({ error: "A valid chat history is required." }, 400);
+      const safeMessages = incoming.filter((m: any) => ["system", "user", "assistant"].includes(m?.role) && typeof m?.content === "string").slice(-60);
+      if (!safeMessages.length) return json({ error: "No valid chat messages were provided." }, 400);
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + openRouterKey, "Content-Type": "application/json", "X-Title": "OpenJarvis" },
+        body: JSON.stringify({ model: String(body.model || "anthropic/claude-sonnet-5.6"), messages: safeMessages, temperature: 0.7, max_tokens: 2048 })
+      });
+      const result = await response.json();
+      if (!response.ok) return json({ error: result?.error?.message || "OpenRouter request failed." }, response.status);
+      const answer = String(result.choices?.[0]?.message?.content || "").trim();
+      if (!answer) return json({ error: "The model returned an empty answer." }, 502);
+      return json({ answer });
+    }
     if (action === "list") {
       const { data, error } = await supabase.from("skills").select("id,name,description,version,status,updated_at").eq("user_id", user.id).eq("status", "active").order("updated_at", { ascending: false });
       if (error) throw error;
