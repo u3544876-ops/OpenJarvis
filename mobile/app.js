@@ -11,7 +11,7 @@
   const DEFAULT_SYSTEM = 'You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.';
   let settings = read(STORE_KEY, { apiKey: '', model: DEFAULT_MODEL, systemPrompt: DEFAULT_SYSTEM, speakReplies: false });
   if (String(settings.model || '').startsWith('gemini-') || settings.model === 'anthropic/claude-sonnet-4.5') settings.model = DEFAULT_MODEL;
-  if (settings.apiKey && !String(settings.apiKey).startsWith('sk-or-')) settings.apiKey = '';
+  settings.apiKey = ''; // OpenRouter credentials are backend-only; discard any legacy browser copy.
   settings.speakReplies = Boolean(settings.speakReplies);
   let sessions = read(SESSIONS_KEY, null);
   if (!Array.isArray(sessions)) {
