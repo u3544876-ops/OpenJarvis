@@ -186,7 +186,7 @@
     }
   }
   function openSettings() {
-    $('apiKey').value = ''; $('model').value = settings.model || DEFAULT_MODEL;
+    $('model').value = settings.model || DEFAULT_MODEL;
     $('systemPrompt').value = settings.systemPrompt || DEFAULT_SYSTEM; $('settingsOverlay').classList.add('open');
   }
   function closeSettings() { $('settingsOverlay').classList.remove('open'); }
@@ -241,12 +241,12 @@
     settings = { ...settings, apiKey: '', model: $('model').value.trim() || DEFAULT_MODEL, systemPrompt: $('systemPrompt').value.trim() || DEFAULT_SYSTEM };
     save(STORE_KEY, settings); $('modelLabel').textContent = settings.model; closeSettings(); toast('Settings saved on this device.');
   });
-  $('clearKey').addEventListener('click', () => { settings.apiKey = ''; save(STORE_KEY, settings); $('apiKey').value = ''; toast('The old device key was cleared.'); });
   $('clearHistory').addEventListener('click', () => {
     if (!confirm('Delete every saved chat from this device? This cannot be undone.')) return;
     sessions = [makeSession()]; activeSessionId = sessions[0].id; persistSessions(); renderChat(); renderSessionList(); toast('All chat history cleared.');
   });
   $('newChat').addEventListener('click', createChat);
+  $('newChatComposer')?.addEventListener('click', createChat);
   $('chatNav').addEventListener('click', () => { closeHistory(); closeSettings(); $('prompt').focus(); });
   $('historyBtn').addEventListener('click', openHistory);
   $('historyNav').addEventListener('click', openHistory);
