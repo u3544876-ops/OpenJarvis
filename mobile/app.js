@@ -5,6 +5,9 @@
   const SESSIONS_KEY = 'openjarvis-mobile-sessions-v2';
   const ACTIVE_KEY = 'openjarvis-mobile-active-v2';
   const DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6';
+  const SUPABASE_URL = 'https://urlokledfngjrvifpqcp.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_-az5w0AuU2iHvKuhBACFcg_-YFzZx1w';
+  let cloud = null, cloudUser = null, skillDraft = null;
   const DEFAULT_SYSTEM = 'You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.';
   let settings = read(STORE_KEY, { apiKey: '', model: DEFAULT_MODEL, systemPrompt: DEFAULT_SYSTEM, speakReplies: false });
   if (String(settings.model || '').startsWith('gemini-') || settings.model === 'anthropic/claude-sonnet-4.5') settings.model = DEFAULT_MODEL;
@@ -158,7 +161,7 @@
   async function sendMessage(text) {
     const prompt = String(text || '').trim();
     if (!prompt || busy) return;
-    if (!settings.apiKey) { openSettings(); toast('Add your OpenRouter API key first.'); return; }
+    if (!cloud || !cloudUser) { toast('Jarvis cloud is connecting. Please wait a moment and try again.'); await initCloud(); if (!cloudUser) return; }
     const sessionId = activeSessionId;
     addMessage('user', prompt, sessionId); $('prompt').value = ''; resizeInput();
     busy = true; $('sendBtn').disabled = true; $('sendBtn').textContent = '…'; setStatus('Thinking…');
@@ -170,24 +173,10 @@
         { role: 'system', content: settings.systemPrompt || DEFAULT_SYSTEM },
         ...(session?.messages || []).filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.text }))
       ];
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + settings.apiKey,
-          'HTTP-Referer': 'https://u3544876-ops.github.io/OpenJarvis/',
-          'X-Title': 'Jarvis Mobile'
-        },
-        body: JSON.stringify({
-          model: settings.model || DEFAULT_MODEL,
-          messages,
-          temperature: 0.7,
-          max_tokens: 2048
-        })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw Object.assign(new Error(data?.error?.message || 'OpenRouter request failed'), { status: response.status });
-      const answer = String(data.choices?.[0]?.message?.content || '').trim();
+      const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'chat', model: settings.model || DEFAULT_MODEL, messages } });
+      if (error) throw new Error(error.message || 'Jarvis cloud request failed.');
+      if (data?.error) throw new Error(data.error);
+      const answer = String(data?.answer || '').trim();
       if (!answer) throw new Error('The model returned an empty answer. Try again.');
       addMessage('assistant', answer, sessionId); if (sessionId === activeSessionId && (settings.speakReplies || liveVoice)) speakReply(answer);
     } catch (error) {
@@ -197,7 +186,7 @@
     }
   }
   function openSettings() {
-    $('apiKey').value = settings.apiKey || ''; $('model').value = settings.model || DEFAULT_MODEL;
+    $('apiKey').value = ''; $('model').value = settings.model || DEFAULT_MODEL;
     $('systemPrompt').value = settings.systemPrompt || DEFAULT_SYSTEM; $('settingsOverlay').classList.add('open');
   }
   function closeSettings() { $('settingsOverlay').classList.remove('open'); }
@@ -249,10 +238,10 @@
   $('closeSettings').addEventListener('click', closeSettings);
   $('settingsOverlay').addEventListener('click', (event) => { if (event.target === $('settingsOverlay')) closeSettings(); });
   $('saveSettings').addEventListener('click', () => {
-    settings = { ...settings, apiKey: $('apiKey').value.trim(), model: $('model').value.trim() || DEFAULT_MODEL, systemPrompt: $('systemPrompt').value.trim() || DEFAULT_SYSTEM };
+    settings = { ...settings, apiKey: '', model: $('model').value.trim() || DEFAULT_MODEL, systemPrompt: $('systemPrompt').value.trim() || DEFAULT_SYSTEM };
     save(STORE_KEY, settings); $('modelLabel').textContent = settings.model; closeSettings(); toast('Settings saved on this device.');
   });
-  $('clearKey').addEventListener('click', () => { settings.apiKey = ''; save(STORE_KEY, settings); $('apiKey').value = ''; toast('API key removed from this browser.'); });
+  $('clearKey').addEventListener('click', () => { settings.apiKey = ''; save(STORE_KEY, settings); $('apiKey').value = ''; toast('The old device key was cleared.'); });
   $('clearHistory').addEventListener('click', () => {
     if (!confirm('Delete every saved chat from this device? This cannot be undone.')) return;
     sessions = [makeSession()]; activeSessionId = sessions[0].id; persistSessions(); renderChat(); renderSessionList(); toast('All chat history cleared.');
@@ -274,6 +263,89 @@
     if (button) { $('prompt').value = button.dataset.prompt; sendMessage(button.dataset.prompt); }
   });
   $('modelLabel').textContent = settings.model || DEFAULT_MODEL;
+
+  async function initCloud() {
+    try {
+      if (!window.supabase?.createClient) throw new Error('Supabase library did not load.');
+      if (!cloud) cloud = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      let { data: { session } } = await cloud.auth.getSession();
+      if (!session) {
+        const { data, error } = await cloud.auth.signInAnonymously();
+        if (error) throw error;
+        session = data.session;
+      }
+      cloudUser = session?.user || null;
+      if (cloudUser) { setStatus('Cloud connected'); }
+      return !!cloudUser;
+    } catch (e) { cloudUser = null; setStatus('Cloud offline'); toast('Cloud connection: ' + (e.message || 'Please reload.')); return false; }
+  }
+  async function openSkills() {
+    $('skillsOverlay').classList.add('open');
+    $('skillStatus').textContent = cloudUser ? 'Cloud connected' : 'Connecting to cloud…';
+    await initCloud(); await loadSkills();
+  }
+  async function loadSkills() {
+    if (!cloudUser) { $('skillList').innerHTML = '<p class="empty-history">Cloud connection unavailable. Check your internet and reopen Skills.</p>'; return; }
+    $('skillList').innerHTML = '<p class="empty-history">Loading saved skills…</p>';
+    const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'list' } });
+    if (error || data?.error) { $('skillList').textContent = error?.message || data.error; return; }
+    const items = data.skills || [];
+    $('skillList').innerHTML = items.length ? items.map(s => '<button class="skill-item" data-skill-id="' + escapeHtml(s.id) + '"><strong>' + escapeHtml(s.name) + '</strong><small>Version ' + s.version + ' · ' + escapeHtml(s.description || '') + '</small></button>').join('') : '<p class="empty-history">No saved skills yet. Create your first skill above.</p>';
+  }
+  async function buildSkill() {
+    const request = $('skillRequest').value.trim();
+    if (!request) { toast('First describe the skill you want Jarvis to build.'); return; }
+    $('buildSkillBtn').disabled = true; $('buildSkillBtn').textContent = 'Building…';
+    $('skillStatus').textContent = 'Jarvis is designing and reviewing your skill…';
+    try {
+      const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'build', request, model: settings.model || DEFAULT_MODEL } });
+      if (error || data?.error) throw new Error(error?.message || data.error);
+      skillDraft = data.draft;
+      $('skillDraft').innerHTML = '<h3>' + escapeHtml(skillDraft.name) + '</h3><p>' + escapeHtml(skillDraft.description || '') + '</p><p><b>Instructions</b></p><pre>' + escapeHtml(skillDraft.instructions) + '</pre><p><b>Test cases:</b> ' + skillDraft.tests.length + '</p><p class="notice">Draft reviewed once. Tests are proposed, not automatically executed yet. Review before saving.</p>';
+      $('saveSkillBtn').hidden = false; $('improveSkillBtn').hidden = false;
+      $('skillStatus').textContent = 'Draft ready — review it, then save.';
+    } catch(e) { $('skillStatus').textContent = 'Could not build: ' + e.message; }
+    finally { $('buildSkillBtn').disabled = false; $('buildSkillBtn').textContent = 'Build skill'; }
+  }
+  async function saveSkill() {
+    if (!skillDraft) return;
+    $('saveSkillBtn').disabled = true;
+    try {
+      const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'save', skill: skillDraft } });
+      if (error || data?.error) throw new Error(error?.message || data.error);
+      $('skillStatus').textContent = 'Saved to your Jarvis cloud library.';
+      skillDraft = null; $('skillDraft').innerHTML = ''; $('saveSkillBtn').hidden = true; $('improveSkillBtn').hidden = true;
+      await loadSkills();
+    } catch(e) { $('skillStatus').textContent = 'Save failed: ' + e.message; }
+    finally { $('saveSkillBtn').disabled = false; }
+  }
+  async function improveDraft() {
+    if (!skillDraft) return;
+    const feedback = prompt('What should Jarvis improve in this skill?');
+    if (!feedback) return;
+    $('skillStatus').textContent = 'Improving skill…';
+    const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'improve', request: feedback, skill: skillDraft, model: settings.model || DEFAULT_MODEL } });
+    if (error || data?.error) { $('skillStatus').textContent = error?.message || data.error; return; }
+    skillDraft = data.draft;
+    $('skillDraft').innerHTML = '<h3>' + escapeHtml(skillDraft.name) + '</h3><p>' + escapeHtml(skillDraft.description || '') + '</p><pre>' + escapeHtml(skillDraft.instructions) + '</pre><p>Test cases: ' + skillDraft.tests.length + '</p><p class="notice">Tests are proposed, not automatically executed yet.</p>';
+    $('skillStatus').textContent = 'Improved draft ready for review.';
+  }
+  async function openSavedSkill(id) {
+    const { data, error } = await cloud.functions.invoke('skills', { body: { action: 'get', id } });
+    if (error || data?.error) { toast(error?.message || data.error); return; }
+    const s = data.skill;
+    $('skillDraft').innerHTML = '<h3>' + escapeHtml(s.name) + '</h3><p>' + escapeHtml(s.description || '') + '</p><pre>' + escapeHtml(s.instructions) + '</pre><p>Version ' + s.version + ' · ' + (s.tests || []).length + ' proposed tests</p>';
+    $('skillStatus').textContent = 'Opened saved cloud skill.';
+    skillDraft = null; $('saveSkillBtn').hidden = true; $('improveSkillBtn').hidden = true;
+  }
+
+  $('skillsBtn').addEventListener('click', openSkills);
+  $('closeSkills').addEventListener('click', () => $('skillsOverlay').classList.remove('open'));
+  $('buildSkillBtn').addEventListener('click', buildSkill);
+  $('saveSkillBtn').addEventListener('click', saveSkill);
+  $('improveSkillBtn').addEventListener('click', improveDraft);
+  $('skillList').addEventListener('click', e => { const item = e.target.closest('[data-skill-id]'); if (item) openSavedSkill(item.dataset.skillId); });
+  initCloud();
   renderChat(); renderSessionList(); setupVoice();
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 })();
