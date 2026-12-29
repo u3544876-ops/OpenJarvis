@@ -4,7 +4,7 @@
   const LEGACY_CHAT_KEY = 'openjarvis-mobile-chat-v1';
   const SESSIONS_KEY = 'openjarvis-mobile-sessions-v2';
   const ACTIVE_KEY = 'openjarvis-mobile-active-v2';
-  const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+  const DEFAULT_MODEL = 'anthropic/claude-sonnet-4.5';
   const DEFAULT_SYSTEM = 'You are Jarvis, a helpful, clear and friendly personal AI assistant. Answer in the same language as the user. Keep answers practical and easy to understand.';
   let settings = read(STORE_KEY, { apiKey: '', model: DEFAULT_MODEL, systemPrompt: DEFAULT_SYSTEM, speakReplies: false });
   settings.speakReplies = Boolean(settings.speakReplies);
@@ -147,16 +147,16 @@
   function friendlyError(error, status) {
     const raw = String(error || '');
     if (status === 400) return 'Request rejected. Check your API key and model name in Settings.';
-    if (status === 401 || status === 403) return 'Google rejected this API key or this project may not have free-tier access. Check AI Studio → API keys and Billing.';
+    if (status === 401 || status === 403) return 'OpenRouter rejected this API key or this model is not available. Check your OpenRouter key and model access.';
     if (status === 404) return 'Model not found. Open Settings and try a model currently available to your API key.';
-    if (status === 429) return 'Free quota or rate limit reached. Wait for the limit to reset, or check your AI Studio rate limits.';
-    if (status >= 500) return 'Google AI is temporarily unavailable. Please try again later.';
+    if (status === 429) return 'OpenRouter rate limit or credits limit reached. Check your OpenRouter credits and usage.';
+    if (status >= 500) return 'OpenRouter is temporarily unavailable. Please try again later.';
     return raw || 'Something went wrong. Please try again.';
   }
   async function sendMessage(text) {
     const prompt = String(text || '').trim();
     if (!prompt || busy) return;
-    if (!settings.apiKey) { openSettings(); toast('Add your Gemini API key first.'); return; }
+    if (!settings.apiKey) { openSettings(); toast('Add your OpenRouter API key first.'); return; }
     const sessionId = activeSessionId;
     addMessage('user', prompt, sessionId); $('prompt').value = ''; resizeInput();
     busy = true; $('sendBtn').disabled = true; $('sendBtn').textContent = '…'; setStatus('Thinking…');
@@ -164,21 +164,28 @@
     if (sessionId === activeSessionId) { $('messages').append(typing); scrollBottom(); }
     try {
       const session = sessions.find(s => s.id === sessionId);
-      const contents = (session?.messages || []).filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({
-        role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }]
-      }));
-      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(settings.model || DEFAULT_MODEL) + ':generateContent', {
+      const messages = [
+        { role: 'system', content: settings.systemPrompt || DEFAULT_SYSTEM },
+        ...(session?.messages || []).filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.text }))
+      ];
+      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.apiKey },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + settings.apiKey,
+          'HTTP-Referer': 'https://u3544876-ops.github.io/OpenJarvis/',
+          'X-Title': 'Jarvis Mobile'
+        },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: settings.systemPrompt || DEFAULT_SYSTEM }] },
-          contents,
-          generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
+          model: settings.model || DEFAULT_MODEL,
+          messages,
+          temperature: 0.7,
+          max_tokens: 2048
         })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw Object.assign(new Error(data?.error?.message || 'Gemini request failed'), { status: response.status });
-      const answer = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+      if (!response.ok) throw Object.assign(new Error(data?.error?.message || 'OpenRouter request failed'), { status: response.status });
+      const answer = String(data.choices?.[0]?.message?.content || '').trim();
       if (!answer) throw new Error('The model returned an empty answer. Try again.');
       addMessage('assistant', answer, sessionId); if (sessionId === activeSessionId && (settings.speakReplies || liveVoice)) speakReply(answer);
     } catch (error) {
@@ -200,10 +207,8 @@
   }
   function setVoiceMode(mode) {
     liveVoice = mode !== 'off'; wakeMode = mode === 'wake';
-    $('liveVoiceBtn').classList.toggle('active', liveVoice && !wakeMode);
-    $('wakeVoiceBtn').classList.toggle('active', wakeMode);
-    $('liveVoiceBtn').setAttribute('aria-pressed', String(liveVoice && !wakeMode));
-    $('wakeVoiceBtn').setAttribute('aria-pressed', String(wakeMode));
+    $('liveVoiceBtn').classList.toggle('active', liveVoice);
+    $('liveVoiceBtn').setAttribute('aria-pressed', String(liveVoice));
     if (!liveVoice) { clearTimeout(voiceRestartTimer); try { recognition?.stop(); } catch {} if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setStatus('Ready'); toast('Voice mode off.'); return; }
     if (!settings.apiKey) { setVoiceMode('off'); openSettings(); toast('Add your Gemini API key first.'); return; }
     setStatus(wakeMode ? 'Listening for Hey Jarvis…' : 'Live voice on…');
@@ -211,7 +216,7 @@
   }
   function setupVoice() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) { $('micBtn').addEventListener('click', () => toast('Voice input is not supported in this browser. Try Chrome.')); $('liveVoiceBtn').disabled = true; $('wakeVoiceBtn').disabled = true; return; }
+    if (!SpeechRecognition) { $('micBtn').addEventListener('click', () => toast('Voice input is not supported in this browser. Try Chrome.')); $('liveVoiceBtn').disabled = true; return; }
     recognition = new SpeechRecognition(); recognition.lang = /^(ur|hi)/i.test(navigator.language || '') ? (navigator.language || 'ur-PK') : 'en-US'; recognition.interimResults = false; recognition.continuous = true;
     recognition.onstart = () => { $('micBtn').classList.add('listening'); setStatus(wakeMode ? 'Say Hey Jarvis…' : 'Listening…'); };
     recognition.onend = () => { $('micBtn').classList.remove('listening'); if (liveVoice) restartVoiceRecognition(); else setStatus('Ready'); };
@@ -231,14 +236,7 @@
     };
     $('micBtn').addEventListener('click', () => { if (liveVoice) { setVoiceMode('off'); return; } try { recognition.start(); } catch { try { recognition.stop(); } catch {} } });
     $('liveVoiceBtn').addEventListener('click', () => setVoiceMode(liveVoice && !wakeMode ? 'off' : 'live'));
-    $('wakeVoiceBtn').addEventListener('click', () => setVoiceMode(wakeMode ? 'off' : 'wake'));
   }
-  $('speakBtn').addEventListener('click', () => {
-    settings.speakReplies = !settings.speakReplies;
-    save(STORE_KEY, settings); updateSpeakButton();
-    if (!settings.speakReplies && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-    toast(settings.speakReplies ? 'Jarvis voice replies are on.' : 'Jarvis voice replies are off.');
-  });
   $('sendBtn').addEventListener('click', () => sendMessage($('prompt').value));
   $('prompt').addEventListener('input', resizeInput);
   $('prompt').addEventListener('keydown', (event) => {
@@ -274,6 +272,6 @@
     if (button) { $('prompt').value = button.dataset.prompt; sendMessage(button.dataset.prompt); }
   });
   $('modelLabel').textContent = settings.model || DEFAULT_MODEL;
-  renderChat(); renderSessionList(); setupVoice(); updateSpeakButton();
+  renderChat(); renderSessionList(); setupVoice();
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 })();
