@@ -1,4 +1,4 @@
-const CACHE = 'jarvis-mobile-v8';
+const CACHE = 'jarvis-mobile-v9';
 const ASSETS = ['./', './index.html', './app.js', './manifest.webmanifest', './icon.svg'];
 
 async function updateCache(request) {
